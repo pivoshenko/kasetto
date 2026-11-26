@@ -54,13 +54,16 @@ function isoWeek(): string {
  * across that period, so the period is chosen here rather than by unioning
  * shorter buckets, which would count one machine once per bucket.
  *
- * `cf-connecting-ip` is read first so the digest stays correct if the domain is
- * ever put behind Cloudflare's proxy, where `x-forwarded-for` becomes the edge
- * IP and would collapse every visitor in a region onto one digest.
+ * The IP comes only from `x-real-ip` / `x-forwarded-for`, which Vercel's edge
+ * overwrites with the connecting client, so a caller cannot choose its own
+ * digest. `cf-connecting-ip` is deliberately ignored: kasetto.dev is served by
+ * Vercel directly, so that header is whatever the client sent. Putting the
+ * domain behind a proxy makes these headers the proxy's IP and needs this
+ * revisited.
  */
 async function visitorDigest(request: Request, stamp: string): Promise<string> {
   const ip =
-    request.headers.get("cf-connecting-ip") ??
+    request.headers.get("x-real-ip") ??
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
     "unknown";
   const ua = request.headers.get("user-agent") ?? "unknown";
