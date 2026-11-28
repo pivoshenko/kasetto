@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// In-memory stand-in for Upstash: just enough of INCR, PFADD, PFCOUNT, GET and SET
+// In-memory stand-in for Upstash: just enough of INCR, PFADD, PFCOUNT, GET, MGET and SET
 // to read back what `recordHit` wrote
 const store = vi.hoisted(() => ({
   counters: new Map<string, number>(),
@@ -8,28 +8,44 @@ const store = vi.hoisted(() => ({
   values: new Map<string, unknown>(),
   ttl: new Map<string, number>(),
   fail: false,
+  pipelines: [] as string[][],
 }));
 
 vi.mock("@upstash/redis", () => {
   class Redis {
     pipeline() {
-      const ops: (() => void)[] = [];
+      const ops: (() => unknown)[] = [];
+      const names: string[] = [];
       const chain = {
         incr: (key: string) => {
+          names.push("incr");
           ops.push(() => store.counters.set(key, (store.counters.get(key) ?? 0) + 1));
           return chain;
         },
         expire: (key: string, secs: number) => {
+          names.push("expire");
           ops.push(() => store.ttl.set(key, secs));
           return chain;
         },
         pfadd: (key: string, member: string) => {
+          names.push("pfadd");
           ops.push(() => store.sets.set(key, (store.sets.get(key) ?? new Set()).add(member)));
+          return chain;
+        },
+        pfcount: (key: string) => {
+          names.push("pfcount");
+          ops.push(() => store.sets.get(key)?.size ?? 0);
+          return chain;
+        },
+        mget: (keys: string[]) => {
+          names.push("mget");
+          ops.push(() => keys.map((key) => store.counters.get(key) ?? null));
           return chain;
         },
         exec: async () => {
           if (store.fail) throw new Error("connection reset");
-          for (const op of ops) op();
+          store.pipelines.push(names);
+          return ops.map((op) => op());
         },
       };
       return chain;
@@ -40,9 +56,6 @@ vi.mock("@upstash/redis", () => {
     }
     async set(key: string, value: unknown) {
       store.values.set(key, value);
-    }
-    async pfcount(key: string) {
-      return store.sets.get(key)?.size ?? 0;
     }
   }
   return { Redis };
@@ -64,6 +77,7 @@ beforeEach(() => {
   store.values.clear();
   store.ttl.clear();
   store.fail = false;
+  store.pipelines = [];
   vi.stubEnv("KV_REST_API_URL", "https://redis.test");
   vi.stubEnv("KV_REST_API_TOKEN", "token");
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -105,9 +119,14 @@ describe("recordHit and readStats", () => {
     await stats.recordHit("ping", hit(a));
 
     const read = await stats.readStats();
-    expect(read?.install).toEqual({ total: 3, hitsToday: 3, uniqueToday: 2, uniqueThisWeek: 2 });
-    expect(read?.ping).toEqual({ total: 1, hitsToday: 1, uniqueToday: 1, uniqueThisWeek: 1 });
-    expect(read?.["install-ps1"]).toEqual({
+    expect(read?.install).toMatchObject({
+      total: 3,
+      hitsToday: 3,
+      uniqueToday: 2,
+      uniqueThisWeek: 2,
+    });
+    expect(read?.ping).toMatchObject({ total: 1, hitsToday: 1, uniqueToday: 1, uniqueThisWeek: 1 });
+    expect(read?.["install-ps1"]).toMatchObject({
       total: 0,
       hitsToday: 0,
       uniqueToday: 0,
@@ -190,6 +209,103 @@ describe("recordHit and readStats", () => {
     const stats = await load();
     store.fail = true;
     await expect(stats.readStats()).rejects.toThrow("connection reset");
+  });
+});
+
+describe("readStats series", () => {
+  // Hits recorded at each instant, with a distinct machine per instant
+  async function recordAt(stats: Awaited<ReturnType<typeof load>>, instants: string[]) {
+    for (const [i, instant] of instants.entries()) {
+      vi.setSystemTime(new Date(instant));
+      await stats.recordHit("ping", hit({ "x-real-ip": `203.0.113.${i + 1}` }));
+    }
+  }
+
+  it("covers 90 utc days, oldest first, ending today, with missing days as zeros", async () => {
+    const stats = await load();
+    await recordAt(stats, [
+      "2026-08-31T00:00:00Z",
+      "2026-11-26T08:00:00Z",
+      "2026-11-26T09:00:00Z",
+      "2026-11-28T23:59:59Z",
+    ]);
+    vi.setSystemTime(new Date("2026-11-28T23:59:59Z"));
+
+    const { daily } = (await stats.readStats())?.ping ?? { daily: [] };
+    expect(daily).toHaveLength(90);
+    expect(daily[0]).toEqual({ date: "2026-08-31", hits: 1, unique: 1 });
+    expect(daily.slice(-3)).toEqual([
+      { date: "2026-11-26", hits: 2, unique: 2 },
+      { date: "2026-11-27", hits: 0, unique: 0 },
+      { date: "2026-11-28", hits: 1, unique: 1 },
+    ]);
+    const dates = daily.map((point) => point.date);
+    expect(dates).toEqual([...dates].sort());
+    expect(new Set(dates).size).toBe(90);
+  });
+
+  it("covers 13 iso weeks, oldest first, each starting on its monday", async () => {
+    const stats = await load();
+    await recordAt(stats, ["2026-11-23T00:00:00Z", "2026-11-28T12:00:00Z"]);
+
+    const { weekly } = (await stats.readStats())?.ping ?? { weekly: [] };
+    expect(weekly).toHaveLength(13);
+    expect(weekly[0]).toEqual({ week: "2026-W36", start: "2026-08-31", unique: 0 });
+    expect(weekly.slice(-2)).toEqual([
+      { week: "2026-W47", start: "2026-11-16", unique: 0 },
+      { week: "2026-W48", start: "2026-11-23", unique: 2 },
+    ]);
+    for (const { start } of weekly) {
+      expect(new Date(`${start}T00:00:00Z`).getUTCDay()).toBe(1);
+    }
+  });
+
+  it("derives the snapshot fields from the last points of the series", async () => {
+    const stats = await load();
+    await recordAt(stats, ["2026-11-24T12:00:00Z", "2026-11-28T12:00:00Z"]);
+    await stats.recordHit("ping", hit({ "x-real-ip": "203.0.113.2" }));
+
+    const ping = (await stats.readStats())?.ping;
+    expect(ping).toMatchObject({ total: 3, hitsToday: 2, uniqueToday: 1, uniqueThisWeek: 2 });
+    expect(ping?.daily.at(-1)).toEqual({ date: "2026-11-28", hits: 2, unique: 1 });
+    expect(ping?.weekly.at(-1)?.unique).toBe(2);
+  });
+
+  it("keeps a week together across the year boundary", async () => {
+    const stats = await load();
+    await recordAt(stats, ["2026-12-31T12:00:00Z", "2027-01-01T12:00:00Z"]);
+
+    const ping = (await stats.readStats())?.ping;
+    expect(ping?.daily.slice(-2)).toEqual([
+      { date: "2026-12-31", hits: 1, unique: 1 },
+      { date: "2027-01-01", hits: 1, unique: 1 },
+    ]);
+    expect(ping?.weekly.slice(-2)).toEqual([
+      { week: "2026-W52", start: "2026-12-21", unique: 0 },
+      { week: "2026-W53", start: "2026-12-28", unique: 2 },
+    ]);
+  });
+
+  it("starts week 1 on the first monday of the new iso year", async () => {
+    vi.setSystemTime(new Date("2027-01-04T00:00:00Z"));
+    const stats = await load();
+
+    const { weekly } = (await stats.readStats())?.ping ?? { weekly: [] };
+    expect(weekly.slice(-2).map(({ week, start }) => ({ week, start }))).toEqual([
+      { week: "2026-W53", start: "2026-12-28" },
+      { week: "2027-W01", start: "2027-01-04" },
+    ]);
+  });
+
+  it("reads everything in one round trip with one mget and a pfcount per key", async () => {
+    const stats = await load();
+    await stats.readStats();
+
+    expect(store.pipelines).toHaveLength(1);
+    const [commands = []] = store.pipelines;
+    expect(commands.filter((name) => name === "mget")).toHaveLength(1);
+    expect(commands.filter((name) => name === "pfcount")).toHaveLength(3 * (90 + 13));
+    expect(commands).toHaveLength(1 + 3 * (90 + 13));
   });
 });
 

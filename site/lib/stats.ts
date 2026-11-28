@@ -30,19 +30,49 @@ function redis(): Redis | null {
   return client;
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
+const DAY_MS = 86_400_000;
+const SERIES_DAYS = 90;
+const SERIES_WEEKS = 13;
+
+function today(date = new Date()): string {
+  return date.toISOString().slice(0, 10);
 }
 
 /** ISO-8601 week stamp, e.g. `2026-W42`. */
-function isoWeek(): string {
-  const now = new Date();
-  const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+function isoWeek(date = new Date()): string {
+  const t = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const weekday = t.getUTCDay() || 7;
   t.setUTCDate(t.getUTCDate() + 4 - weekday);
   const year = t.getUTCFullYear();
-  const week = Math.ceil(((t.getTime() - Date.UTC(year, 0, 1)) / 86_400_000 + 1) / 7);
+  const week = Math.ceil(((t.getTime() - Date.UTC(year, 0, 1)) / DAY_MS + 1) / 7);
   return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+/** UTC midnight of the Monday opening the ISO week that contains `date`. */
+function isoWeekStart(date: Date): Date {
+  const weekday = date.getUTCDay() || 7;
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - (weekday - 1))
+  );
+}
+
+/** The last `SERIES_DAYS` UTC day stamps, oldest first, ending with the day of `now`. */
+function seriesDays(now: Date): string[] {
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Array.from({ length: SERIES_DAYS }, (_, i) =>
+    today(new Date(midnight - (SERIES_DAYS - 1 - i) * DAY_MS))
+  );
+}
+
+/** The last `SERIES_WEEKS` ISO weeks, oldest first, ending with the week of `now`. */
+function seriesWeeks(now: Date): { week: string; start: string }[] {
+  const monday = isoWeekStart(now).getTime();
+  // Stepping Mondays back and stamping each one, rather than decrementing the week number,
+  // keeps 53-week years like 2026 correct
+  return Array.from({ length: SERIES_WEEKS }, (_, i) => {
+    const start = new Date(monday - (SERIES_WEEKS - 1 - i) * 7 * DAY_MS);
+    return { week: isoWeek(start), start: today(start) };
+  });
 }
 
 /**
@@ -128,6 +158,10 @@ export async function lastKnownTag(): Promise<string | null> {
   }
 }
 
+export type DailyPoint = { date: string; hits: number; unique: number };
+
+export type WeeklyPoint = { week: string; start: string; unique: number };
+
 export type KindStats = {
   total: number;
   /** Distinct machines today. */
@@ -135,37 +169,76 @@ export type KindStats = {
   /** Distinct machines this ISO week, not a rolling 7-day window. */
   uniqueThisWeek: number;
   hitsToday: number;
+  /** One entry per UTC day over the last 90 days, oldest first, ending today. */
+  daily: DailyPoint[];
+  /** One entry per ISO week over the last 13 weeks, oldest first, ending this week. */
+  weekly: WeeklyPoint[];
 };
 
 export type Stats = Record<HitKind, KindStats> | null;
 
-/** Read every counter back. Returns null when no store is configured. */
+const KINDS: HitKind[] = ["install", "install-ps1", "ping"];
+
+/**
+ * Read every counter back, including the daily and weekly series. Returns null when no
+ * store is configured.
+ *
+ * Everything goes out as one pipeline: a single MGET for the totals and every day
+ * counter, then one PFCOUNT per HyperLogLog, because a multi-key PFCOUNT returns the
+ * cardinality of the union rather than one count per key. The snapshot fields are the
+ * last points of the series, so both always come from the same instant.
+ */
 export async function readStats(): Promise<Stats> {
   const db = redis();
   if (!db) {
     return null;
   }
-  const kinds: HitKind[] = ["install", "install-ps1", "ping"];
-  const day = today();
-  const week = isoWeek();
-  const entries = await Promise.all(
-    kinds.map(async (kind) => {
-      const [total, hitsToday, uniqueToday, uniqueThisWeek] = await Promise.all([
-        db.get<number>(`kasetto:${kind}:total`),
-        db.get<number>(`kasetto:${kind}:day:${day}`),
-        db.pfcount(`kasetto:${kind}:uniq:${day}`),
-        db.pfcount(`kasetto:${kind}:uniq:week:${week}`),
-      ]);
-      return [
-        kind,
-        {
-          total: total ?? 0,
-          hitsToday: hitsToday ?? 0,
-          uniqueToday: uniqueToday ?? 0,
-          uniqueThisWeek: uniqueThisWeek ?? 0,
-        },
-      ] as const;
-    })
-  );
+  const now = new Date();
+  const days = seriesDays(now);
+  const weeks = seriesWeeks(now);
+
+  const counterKeys = KINDS.flatMap((kind) => [
+    `kasetto:${kind}:total`,
+    ...days.map((day) => `kasetto:${kind}:day:${day}`),
+  ]);
+  const uniqueKeys = KINDS.flatMap((kind) => [
+    ...days.map((day) => `kasetto:${kind}:uniq:${day}`),
+    ...weeks.map(({ week }) => `kasetto:${kind}:uniq:week:${week}`),
+  ]);
+  const pipeline = db.pipeline().mget(counterKeys);
+  for (const key of uniqueKeys) {
+    pipeline.pfcount(key);
+  }
+  const [counters, ...uniques] = await pipeline.exec<[(number | null)[], ...number[]]>();
+
+  const counterStride = 1 + days.length;
+  const uniqueStride = days.length + weeks.length;
+  const entries = KINDS.map((kind, k) => {
+    const hits = counters.slice(k * counterStride, (k + 1) * counterStride);
+    const kindUniques = uniques.slice(k * uniqueStride, (k + 1) * uniqueStride);
+    const daily = days.map((date, i) => ({
+      date,
+      hits: hits[1 + i] ?? 0,
+      unique: kindUniques[i] ?? 0,
+    }));
+    const weekly = weeks.map(({ week, start }, i) => ({
+      week,
+      start,
+      unique: kindUniques[days.length + i] ?? 0,
+    }));
+    const lastDay = daily[daily.length - 1];
+    const lastWeek = weekly[weekly.length - 1];
+    return [
+      kind,
+      {
+        total: hits[0] ?? 0,
+        hitsToday: lastDay?.hits ?? 0,
+        uniqueToday: lastDay?.unique ?? 0,
+        uniqueThisWeek: lastWeek?.unique ?? 0,
+        daily,
+        weekly,
+      },
+    ] as const;
+  });
   return Object.fromEntries(entries) as Record<HitKind, KindStats>;
 }

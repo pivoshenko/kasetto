@@ -13,6 +13,23 @@ export const dynamic = "force-dynamic";
  * `uniqueThisWeek` buckets by ISO week rather than a rolling 7 days, because a
  * machine only counts once per period the digest is stable across.
  *
+ * Each kind also carries two series, oldest first, for trend graphs:
+ *
+ * - `daily`: one `{ date, hits, unique }` per UTC day over the last 90 days,
+ *   ending today, with a day that saw no traffic reported as zeros
+ * - `weekly`: one `{ week, start, unique }` per ISO week over the last 13
+ *   weeks, ending with the current one, where `start` is that week's Monday
+ *   (UTC). Weekly uniques come from their own HyperLogLog, so they are not the
+ *   sum of the daily ones
+ *
+ * The 90-day window matches the per-day key retention, so older points no
+ * longer exist to report.
+ *
+ * A successful read is CDN-cached for 15 minutes, since one uncached read costs
+ * a few hundred Upstash commands and the route is polled by dashboards. The
+ * route stays `force-dynamic` so nothing is prerendered at build time; the
+ * cache lives in the CDN, and error responses are never cached.
+ *
  * Ungated on purpose: these are vanity counters, not private data.
  */
 export async function GET() {
@@ -30,5 +47,7 @@ export async function GET() {
   if (!stats) {
     return Response.json({ error: "no stats store configured" }, { status: 503 });
   }
-  return Response.json(stats);
+  return Response.json(stats, {
+    headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=300" },
+  });
 }
