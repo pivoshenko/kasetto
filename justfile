@@ -1,13 +1,29 @@
 default:
     @just --list
 
-install: install-package install-site
+audit: audit-package audit-site audit-workflows
 
-install-package:
-    cargo fetch
+audit-package:
+    cargo deny check
 
-install-site:
-    cd site && pnpm install
+audit-site:
+    cd site && pnpm audit
+
+audit-workflows:
+    zizmor .github/workflows
+
+benchmark-sync:
+    ./scripts/bench-sync.sh
+
+build: build-package build-site
+
+build-package:
+    cargo build --release --workspace
+
+build-site:
+    cd site && pnpm build
+
+check: lint audit test build
 
 format: format-package format-site
 
@@ -17,6 +33,22 @@ format-package:
 
 format-site:
     cd site && pnpm format
+
+generate-config-docs:
+    node scripts/sync-config-example.mjs
+    cd site && pnpm exec biome format --write app/components/feature-tabs.tsx
+
+generate-social-preview:
+    rsvg-convert -b '#1f1f1e' --page-width 1280 --page-height 640 --top 41 \
+      -w 1280 -h 558 assets/preview_social_dark.svg -o assets/preview_social_dark.png
+
+install: install-package install-site
+
+install-package:
+    cargo fetch
+
+install-site:
+    cd site && pnpm install
 
 lint: lint-package lint-site
 
@@ -28,39 +60,7 @@ lint-site:
     cd site && pnpm lint
     cd site && pnpm typecheck
 
-audit: audit-package audit-site
-
-audit-package:
-    cargo audit
-
-audit-site:
-    cd site && pnpm audit
-
-test: test-package test-site
-
-test-package:
-    @[ -f .no-tests ] && echo "skipping (.no-tests sentinel)" || cargo test --workspace
-
-test-site:
-    @cd site && ([ -f .no-tests ] && echo "skipping (.no-tests sentinel)" || { echo "no test command, add tests or restore .no-tests" >&2; exit 1; })
-
-check: lint test build
-
-update: update-package update-site
-
-update-package:
-    cargo update
-
-update-site:
-    cd site && pnpm update
-
-build: build-package build-site
-
-build-package:
-    cargo build --release --workspace
-
-build-site:
-    cd site && pnpm build
+refresh: install update format check
 
 run-dev-server:
     cd site && pnpm dev
@@ -68,13 +68,20 @@ run-dev-server:
 run-prod-server: build-site
     cd site && pnpm start
 
-generate-config-docs:
-    node scripts/sync-config-example.mjs
-    cd site && pnpm exec biome format --write app/components/feature-tabs.tsx
+test: test-package test-site
 
-generate-social-preview:
-    rsvg-convert -b '#1f1f1e' --page-width 1280 --page-height 640 --top 41 \
-      -w 1280 -h 558 assets/preview_social_dark.svg -o assets/preview_social_dark.png
+test-package:
+    cargo test --workspace
 
-benchmark-sync:
-    ./scripts/bench-sync.sh
+test-site:
+    @cd site && pnpm test
+
+update: update-package update-site
+
+update-package:
+    cargo upgrade --incompatible
+    cargo update
+
+update-site:
+    cd site && pnpm update
+
