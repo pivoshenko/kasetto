@@ -13,12 +13,12 @@ afterEach(() => {
 });
 
 describe("GET /stats", () => {
-  it("lets the cdn cache a successful read for 15 minutes", async () => {
+  it("lets the cdn cache a successful read for an hour", async () => {
     vi.mocked(readStats).mockResolvedValueOnce({} as never);
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(
-      "public, s-maxage=900, stale-while-revalidate=300"
+      "public, s-maxage=3600, stale-while-revalidate=600"
     );
   });
 

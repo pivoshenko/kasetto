@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
  * The 90-day window matches the per-day key retention, so older points no
  * longer exist to report.
  *
- * A successful read is CDN-cached for 15 minutes, since one uncached read costs
+ * A successful read is CDN-cached for an hour, since one uncached read costs
  * a few hundred Upstash commands and the route is polled by dashboards. The
  * route stays `force-dynamic` so nothing is prerendered at build time; the
  * cache lives in the CDN, and error responses are never cached.
@@ -48,6 +48,6 @@ export async function GET() {
     return Response.json({ error: "no stats store configured" }, { status: 503 });
   }
   return Response.json(stats, {
-    headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=300" },
+    headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=600" },
   });
 }
