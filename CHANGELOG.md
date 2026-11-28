@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.13.2] - 2026-11-28
+
+### Bug fixes
+
+- **site**: Trust vercel client ip header for stats
+
+### Build
+
+- **just**: Audit the whole repository with zizmor
+- **site**: Upgrade to next 16, fumadocs 16 and tailwind 4
+- **just**: Add audit, refresh and site test recipes
+- Add cargo-deny policy
+- **deps**: Bump rust dependencies
+- Migrate to rust edition 2024 and tighten lints
+- **deps**: Bump url to 2.5.9 for RUSTSEC-2026-0592
+
+### CI/CD
+
+- Harden workflows and add zizmor audit job
+
+### Documentation
+
+- Update toolchain, audit and ci notes
+
+### Miscellaneous
+
+- **skills**: Remove kst-ai-assets-usage skill
+
+### Testing
+
+- **site**: Add vitest suite
+
 ## [3.13.1] - 2026-11-20
 
 ### Build
@@ -12,6 +44,10 @@ All notable changes to this project will be documented in this file.
 ### CI/CD
 
 - Always run every part and standardize the release
+
+### Release
+
+- V3.13.1
 
 ## [3.13.0] - 2026-11-15
 
