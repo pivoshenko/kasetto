@@ -58,8 +58,10 @@ one Rust crate at the root shipping two binaries (`kasetto` and its short alias 
 
 `just` is the task runner; every recipe is split `-package` (crate) / `-site` (Next.js app), with the bare
 name running both - `just --list`, or the recipe table in `CONTRIBUTING.md`, for the full set. `just
-check` is lint + test + build over both halves, and CI runs exactly those recipes, so a green `just
-check` locally means a green CI. The Rust suite is hermetic - no test issues a network request, so a
+check` is lint + audit + test + build over both halves, and CI runs exactly those recipes (`audit-workflows` runs in CI as
+the `ci-workflows` job through zizmor-action), so a green `just
+check` locally means a green CI. `audit-workflows` (zizmor over
+`.github/workflows`, which accepts version-tag refs per `.github/zizmor.yml`) is a third part beside package and site. The Rust suite is hermetic - no test issues a network request, so a
 failure is a real failure, not a sandbox artifact.
 
 ```bash
@@ -76,10 +78,17 @@ scripts/sync-config-example.mjs --check` exits non-zero on drift).
 
 - every module starts with a `//!` doc comment beginning "Module that contains ..." or, for a
   directory module, "Package that contains ..."
-- `unsafe_code` is forbidden and `clippy::all` is denied at the crate level; `lint-package` runs Clippy with
-  `-D warnings`, so a warning is a build failure
-- tests are inline `#[cfg(test)] mod tests` blocks next to the code they cover - there is no `tests/`
-  directory. `fsops::temp_dir` is the shared helper for filesystem tests
+- Edition 2024 on the 1.96.0 toolchain pinned in `rust-toolchain.toml`. The lint policy lives in
+  `Cargo.toml` `[lints]`: `clippy::all` is denied, `unwrap_used` / `expect_used` / `panic` are denied
+  outside tests (`clippy.toml` allows them in tests), and `lint-package` runs Clippy with `-D warnings`,
+  so a warning is a build failure. `unsafe_code` is `deny`, not `forbid`, because edition 2024 made
+  `std::env::set_var` / `remove_var` unsafe: the only unsafe blocks are in `cli.rs::resolve_plain` and
+  the test-only `fsops::set_test_env` / `remove_test_env`, each with a targeted `#[allow(unsafe_code)]`
+  and a `// SAFETY:` comment
+- Tests are inline `#[cfg(test)] mod tests` blocks next to the code they cover - there is no `tests/`
+  directory. `fsops::temp_dir` is the shared helper for filesystem tests, and `fsops::set_test_env` /
+  `remove_test_env` the only way a test changes an environment variable. The site's Vitest tests sit
+  next to their module as `*.test.ts(x)`
 - the crate is a single private module tree: everything is `pub(crate)` / `pub(super)`, and `lib.rs`
   exports only `run` and `Result`
 - `run()` returns `ExitCode`, not `Result`, so a failure prints the CLI's own `error:` line instead of
