@@ -7,8 +7,7 @@ on:
         description: "Version override (leave empty to auto-detect from commits)"
         required: false
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: release
@@ -17,11 +16,13 @@ concurrency:
 jobs:
   tag:
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
     outputs:
       tag: v${{ steps.version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7 # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
 
@@ -52,7 +53,9 @@ jobs:
           echo "resolved version: ${VERSION}"
 
       - name: Update version
-        run: sed -i "s/^version = .*/version = \"${{ steps.version.outputs.version }}\"/" Cargo.toml
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: sed -i "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
 
       - name: Update lockfile
         run: |
@@ -65,8 +68,9 @@ jobs:
           args: --tag v${{ steps.version.outputs.version }} --output CHANGELOG.md
 
       - name: Commit and tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Cargo.toml Cargo.lock CHANGELOG.md
@@ -87,6 +91,8 @@ jobs:
 
   build:
     needs: tag
+    permissions:
+      contents: read
     strategy:
       matrix:
         include:
@@ -115,12 +121,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ needs.tag.outputs.tag }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
+
+      - name: Install cross target
+        env:
+          TARGET: ${{ matrix.target }}
+        run: rustup target add "$TARGET"
 
       - name: Install cross-compiler
         if: matrix.target == 'aarch64-unknown-linux-gnu'
@@ -130,25 +143,33 @@ jobs:
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
 
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo build --release --target "$TARGET"
 
       - name: Package (Unix)
         if: runner.os != 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCHIVE: ${{ matrix.archive }}
         run: |
           mkdir -p staging
-          cp target/${{ matrix.target }}/release/kasetto staging/
-          cp target/${{ matrix.target }}/release/kst staging/ 2>/dev/null || cp staging/kasetto staging/kst
+          cp "target/${TARGET}/release/kasetto" staging/
+          cp "target/${TARGET}/release/kst" staging/ 2>/dev/null || cp staging/kasetto staging/kst
           cd staging
-          tar czf ../${{ matrix.archive }} kasetto kst
+          tar czf "../${ARCHIVE}" kasetto kst
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCHIVE: ${{ matrix.archive }}
         run: |
           New-Item -ItemType Directory -Path staging -Force | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/kasetto.exe" staging/
-          Copy-Item "target/${{ matrix.target }}/release/kst.exe" staging/
-          Compress-Archive -Path staging/kasetto.exe, staging/kst.exe -DestinationPath "${{ matrix.archive }}"
+          Copy-Item "target/$env:TARGET/release/kasetto.exe" staging/
+          Copy-Item "target/$env:TARGET/release/kst.exe" staging/
+          Compress-Archive -Path staging/kasetto.exe, staging/kst.exe -DestinationPath "$env:ARCHIVE"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -159,10 +180,13 @@ jobs:
   release:
     needs: [tag, build]
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ needs.tag.outputs.tag }}
           fetch-depth: 0
 
@@ -184,12 +208,10 @@ jobs:
           name: notes
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ needs.tag.outputs.tag }}
-          body_path: notes.md
-          files: |
-            dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md dist/*
 
   publish-crates:
     needs: [tag, release]
@@ -201,14 +223,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ needs.tag.outputs.tag }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
 
       - name: Authenticate with Crates.io
         id: auth
-        uses: rust-lang/crates-io-auth-action@v1
+        uses: rust-lang/crates-io-auth-action@v1.0.6
 
       - name: Publish to Crates.io
         run: cargo publish
@@ -218,10 +243,13 @@ jobs:
   update-homebrew:
     needs: [tag, release]
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ needs.tag.outputs.tag }}
 
       - name: Download artifacts
@@ -233,8 +261,9 @@ jobs:
       - name: Update Homebrew formula
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ needs.tag.outputs.tag }}
         run: |
-          VERSION="${{ needs.tag.outputs.tag }}"
+          VERSION="$TAG"
           VERSION="${VERSION#v}"
           SHA256=$(sha256sum dist/kasetto-aarch64-apple-darwin.tar.gz | cut -d' ' -f1)
           SHA256_INTEL=$(sha256sum dist/kasetto-x86_64-apple-darwin.tar.gz | cut -d' ' -f1)
@@ -294,10 +323,13 @@ jobs:
   update-scoop:
     needs: [tag, release]
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ needs.tag.outputs.tag }}
 
       - name: Download artifacts
@@ -309,8 +341,9 @@ jobs:
       - name: Update Scoop manifest
         env:
           SCOOP_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          TAG: ${{ needs.tag.outputs.tag }}
         run: |
-          VERSION="${{ needs.tag.outputs.tag }}"
+          VERSION="$TAG"
           VERSION="${VERSION#v}"
           SHA256_AMD64=$(sha256sum dist/kasetto-x86_64-pc-windows-msvc.zip | cut -d' ' -f1)
           SHA256_ARM64=$(sha256sum dist/kasetto-aarch64-pc-windows-msvc.zip | cut -d' ' -f1)

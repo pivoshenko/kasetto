@@ -16,8 +16,6 @@ permissions:
 jobs:
 
   ci-package:
-    # Releases ship an x86_64-pc-windows-msvc binary, so the suite has to run
-    # there too: a Unix-only matrix let #63 reach a release unseen
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -26,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install just
         uses: extractions/setup-just@v4
@@ -33,11 +33,14 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: stable
           components: rustfmt,clippy
 
-      - name: Install cargo-audit
+      - name: Install cargo-deny
         if: runner.os == 'Linux'
-        uses: taiki-e/install-action@cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
 
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
@@ -63,6 +66,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install just
         uses: extractions/setup-just@v4
@@ -75,7 +80,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
           cache-dependency-path: site/pnpm-lock.yaml
 
@@ -93,3 +98,18 @@ jobs:
 
       - name: Build
         run: just build-site
+
+  ci-workflows:
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@v0.9.2
+        with:
+          advanced-security: false
