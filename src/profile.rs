@@ -32,20 +32,20 @@ pub(crate) fn read_skill_profile_from_dir(
                 content_start = idx + 1;
                 break;
             }
-            if front_name.is_none() {
-                if let Some(raw) = trimmed.strip_prefix("name:") {
-                    let value = raw.trim();
-                    if !value.is_empty() {
-                        front_name = Some(value.to_string());
-                    }
+            if front_name.is_none()
+                && let Some(raw) = trimmed.strip_prefix("name:")
+            {
+                let value = raw.trim();
+                if !value.is_empty() {
+                    front_name = Some(value.to_string());
                 }
             }
-            if description.is_none() {
-                if let Some(raw) = trimmed.strip_prefix("description:") {
-                    let value = raw.trim();
-                    if !value.is_empty() {
-                        description = Some(value.to_string());
-                    }
+            if description.is_none()
+                && let Some(raw) = trimmed.strip_prefix("description:")
+            {
+                let value = raw.trim();
+                if !value.is_empty() {
+                    description = Some(value.to_string());
                 }
             }
         }

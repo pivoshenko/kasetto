@@ -6,7 +6,7 @@ mod transform;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::frontmatter::parse;
 use crate::model::CommandTarget;
 
@@ -25,7 +25,7 @@ pub(crate) fn apply_command(source: &Path, target: &CommandTarget, name: &str) -
     })?;
     let parsed = parse(&text)?;
     let rendered = transform::render(&parsed, target.format);
-    let dest = transform::destination_path(target, name);
+    let dest = destination_path(target, name);
     transform::ensure_parent_dirs(&dest)?;
     fs::write(&dest, rendered)
         .map_err(|e| err(format!("failed to write command {}: {e}", dest.display())))?;

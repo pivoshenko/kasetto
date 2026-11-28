@@ -105,22 +105,22 @@ pub(super) fn check(spec: &ServerSpec) -> Vec<Verdict> {
     check_tls(spec, &mut out);
     check_shell(spec, &mut out);
     check_container(spec, &mut out);
-    if let Some(pkg) = launched_package(spec) {
-        if pkg.version.is_none() {
-            out.push(finding(
-                RiskLevel::Low,
-                "unpinned-package",
-                if looks_like_a_secret(&pkg.name) {
-                    "runs a package without an exact version, so each launch may fetch new code"
-                        .to_string()
-                } else {
-                    format!(
-                        "runs {} without an exact version, so each launch may fetch new code",
-                        pkg.name
-                    )
-                },
-            ));
-        }
+    if let Some(pkg) = launched_package(spec)
+        && pkg.version.is_none()
+    {
+        out.push(finding(
+            RiskLevel::Low,
+            "unpinned-package",
+            if looks_like_a_secret(&pkg.name) {
+                "runs a package without an exact version, so each launch may fetch new code"
+                    .to_string()
+            } else {
+                format!(
+                    "runs {} without an exact version, so each launch may fetch new code",
+                    pkg.name
+                )
+            },
+        ));
     }
     out
 }
@@ -491,10 +491,10 @@ fn package_arg<'a>(ecosystem: Ecosystem, args: &[&'a str]) -> Option<&'a str> {
     let mut i = 0;
     while i < args.len() {
         let arg = args[i];
-        if let Some((flag, value)) = arg.split_once('=') {
-            if explicit.contains(&flag) {
-                return Some(value);
-            }
+        if let Some((flag, value)) = arg.split_once('=')
+            && explicit.contains(&flag)
+        {
+            return Some(value);
         }
         if explicit.contains(&arg) {
             return args.get(i + 1).copied();
@@ -796,10 +796,12 @@ mod tests {
                 "{token}"
             );
         }
-        assert!(check(&spec(
-            json!({"command": "npx", "args": ["-y", "tok_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"]})
-        ))
-        .is_empty());
+        assert!(
+            check(&spec(
+                json!({"command": "npx", "args": ["-y", "tok_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"]})
+            ))
+            .is_empty()
+        );
         assert!(pkg(json!({"command": "npx", "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"]})).is_some());
         assert!(pkg(json!({"command": "uvx", "args": ["Mcp_Server.Fetch"]})).is_some());
     }

@@ -50,11 +50,11 @@ use clap::ValueEnum;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{dirs_home, dirs_kasetto_cache, dirs_kasetto_config};
 use crate::lock::LockFile;
 use crate::model::{
-    all_mcp_project_targets, all_mcp_settings_targets, McpSettingsTarget, Scope, INLINE_SOURCE,
+    INLINE_SOURCE, McpSettingsTarget, Scope, all_mcp_project_targets, all_mcp_settings_targets,
 };
 
 use mcp::Package;
@@ -920,16 +920,20 @@ mod tests {
         };
         assert!(with(AuditOutcome::Unaudited("not installed")).is_unverified());
         assert!(with(AuditOutcome::Error("boom".into())).is_unverified());
-        assert!(with(AuditOutcome::Audited(AssetAudit {
-            verdicts: vec![verdict("kasetto", RiskLevel::Safe)],
-            warnings: vec!["OSV lookup failed".into()],
-        }))
-        .is_unverified());
+        assert!(
+            with(AuditOutcome::Audited(AssetAudit {
+                verdicts: vec![verdict("kasetto", RiskLevel::Safe)],
+                warnings: vec!["OSV lookup failed".into()],
+            }))
+            .is_unverified()
+        );
         assert!(with(AuditOutcome::Audited(AssetAudit::default())).is_unverified());
-        assert!(!with(AuditOutcome::Audited(AssetAudit {
-            verdicts: vec![verdict("kasetto", RiskLevel::Safe)],
-            warnings: Vec::new(),
-        }))
-        .is_unverified());
+        assert!(
+            !with(AuditOutcome::Audited(AssetAudit {
+                verdicts: vec![verdict("kasetto", RiskLevel::Safe)],
+                warnings: Vec::new(),
+            }))
+            .is_unverified()
+        );
     }
 }

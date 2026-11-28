@@ -15,8 +15,8 @@
 //! state `doctor` reads), while the human rendering goes to stderr.
 
 use crate::audit::{
-    audit_all, collect_targets, source_label, AssetKind, AuditOutcome, AuditResult, RiskLevel,
-    REPO_LEVEL_NOTE,
+    AssetKind, AuditOutcome, AuditResult, REPO_LEVEL_NOTE, RiskLevel, audit_all, collect_targets,
+    source_label,
 };
 use crate::error::Result;
 use crate::lock::LockFile;
@@ -42,7 +42,7 @@ pub(super) fn effective_threshold(
 /// renders [`report`] after its own output so the verdicts land where they did
 /// before the result joined the JSON report.
 pub(super) fn enforce(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &LockFile,
     threshold: RiskLevel,
     fail_on_unverified: bool,
@@ -151,7 +151,7 @@ pub(super) fn report(gate: &AuditGate, plain: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audit::{AssetAudit, AuditTarget, Verdict, AGENT_UNAUDITED, PLUGIN_UNAUDITED};
+    use crate::audit::{AGENT_UNAUDITED, AssetAudit, AuditTarget, PLUGIN_UNAUDITED, Verdict};
 
     #[test]
     fn no_audit_wins_then_flag_then_config() {

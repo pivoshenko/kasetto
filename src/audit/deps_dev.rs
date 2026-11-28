@@ -333,12 +333,14 @@ mod tests {
                 RiskLevel::Low
             )]
         );
-        assert!(to_verdicts(
-            &pkg(None),
-            &version_info(false),
-            Some(&scorecard_fixture(8.0, -1))
-        )
-        .is_empty());
+        assert!(
+            to_verdicts(
+                &pkg(None),
+                &version_info(false),
+                Some(&scorecard_fixture(8.0, -1))
+            )
+            .is_empty()
+        );
     }
 
     #[test]

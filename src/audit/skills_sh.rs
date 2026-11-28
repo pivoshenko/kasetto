@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
-use crate::source::{parse_repo_url, RepoUrl};
+use crate::source::{RepoUrl, parse_repo_url};
 
 use super::cache::{cached_get, encode_segment};
 use super::{AssetAudit, AuditOutcome, RiskLevel, Verdict};

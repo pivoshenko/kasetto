@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 /// Wrapper for loading, mutating, and saving agent settings JSON files.
 pub(crate) struct SettingsFile {

@@ -26,11 +26,11 @@ pub(crate) fn default_config_path() -> String {
     let env_var = std::env::var("KASETTO_CONFIG")
         .ok()
         .filter(|v| !v.is_empty());
-    let prefs_path = crate::fsops::dirs_kasetto_config()
+    let prefs_path = fsops::dirs_kasetto_config()
         .ok()
         .map(|d| d.join(PREFERENCES_FILENAME));
     let local_exists = std::path::Path::new(DEFAULT_CONFIG_FILENAME).exists();
-    let global_path = crate::fsops::dirs_kasetto_config()
+    let global_path = fsops::dirs_kasetto_config()
         .ok()
         .map(|d| d.join(DEFAULT_GLOBAL_CONFIG_FILENAME));
     resolve_config_path(
@@ -55,20 +55,18 @@ fn resolve_config_path(
         return DEFAULT_CONFIG_FILENAME.to_string();
     }
 
-    if let Some(path) = prefs_path {
-        if let Ok(text) = std::fs::read_to_string(path) {
-            if let Ok(prefs) = serde_yaml::from_str::<Preferences>(&text) {
-                if let Some(cfg) = prefs.source {
-                    return cfg;
-                }
-            }
-        }
+    if let Some(path) = prefs_path
+        && let Ok(text) = std::fs::read_to_string(path)
+        && let Ok(prefs) = serde_yaml::from_str::<Preferences>(&text)
+        && let Some(cfg) = prefs.source
+    {
+        return cfg;
     }
 
-    if let Some(global) = global_path {
-        if global.exists() {
-            return global.to_string_lossy().to_string();
-        }
+    if let Some(global) = global_path
+        && global.exists()
+    {
+        return global.to_string_lossy().to_string();
     }
 
     DEFAULT_CONFIG_FILENAME.to_string()

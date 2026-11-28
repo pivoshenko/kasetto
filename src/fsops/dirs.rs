@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 /// Windows has no `HOME`: the native variable is `USERPROFILE`, and the `HOME`
 /// a Git Bash / MSYS shell exports points into that emulated tree, which a
@@ -15,10 +15,10 @@ pub(crate) fn dirs_home() -> Result<PathBuf> {
         &["HOME"]
     };
     for var in vars {
-        if let Ok(value) = std::env::var(var) {
-            if !value.is_empty() {
-                return Ok(PathBuf::from(value));
-            }
+        if let Ok(value) = std::env::var(var)
+            && !value.is_empty()
+        {
+            return Ok(PathBuf::from(value));
         }
     }
     Err(err(format!(

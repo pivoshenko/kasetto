@@ -7,7 +7,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use crate::colors::{ACCENT, ATTENTION, RESET, SECONDARY, SUCCESS};
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{dirs_kasetto_config, dirs_kasetto_data};
 use crate::lock::load_lock;
 use crate::model::resolve_scope;

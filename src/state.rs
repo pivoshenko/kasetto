@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{dirs_kasetto_cache, hash_str};
 use crate::lock::lock_path;
 use crate::model::{Scope, SyncFailure};
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn round_trip_runtime_state() {
         let cache = unique_root("kasetto-state-cache");
-        std::env::set_var("XDG_CACHE_HOME", &cache);
+        crate::fsops::set_test_env("XDG_CACHE_HOME", &cache);
         let root = unique_root("kasetto-state-proj");
         fs::create_dir_all(&root).unwrap();
 
@@ -227,10 +227,12 @@ mod tests {
         assert_eq!(loaded.updated_at("missing"), "");
 
         clear_runtime_state(Scope::Project, &root).unwrap();
-        assert!(load_runtime_state(Scope::Project, &root)
-            .unwrap()
-            .last_run
-            .is_none());
+        assert!(
+            load_runtime_state(Scope::Project, &root)
+                .unwrap()
+                .last_run
+                .is_none()
+        );
 
         let _ = fs::remove_dir_all(&cache);
         let _ = fs::remove_dir_all(&root);
@@ -266,9 +268,11 @@ mod tests {
         assert_eq!(failures[0].source, "<inline>");
         assert_eq!(failures[0].reason, "audit gate: critical (fail-on: high)");
         assert_eq!(failures[1].name, "audit gate");
-        assert!(failures[1]
-            .reason
-            .contains("2 asset(s) could not be verified"));
+        assert!(
+            failures[1]
+                .reason
+                .contains("2 asset(s) could not be verified")
+        );
 
         let mut passed = RuntimeState::default();
         passed.save_report_json(

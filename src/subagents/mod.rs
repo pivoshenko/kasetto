@@ -8,7 +8,7 @@ mod transform;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::model::AgentTarget;
 
 pub(crate) use transform::destination_path;

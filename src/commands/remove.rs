@@ -8,12 +8,12 @@ use std::fs;
 
 use crate::colors::{INFO, RESET};
 use crate::commands::Outcome;
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::model::Scope;
-use crate::source::{derive_browse_url, BrowseDerived};
+use crate::source::{BrowseDerived, derive_browse_url};
 use crate::ui::{print_json, print_tip};
 
-use crate::fsops::{remove_item, remove_names, RemoveOutcome, Section};
+use crate::fsops::{RemoveOutcome, Section, remove_item, remove_names};
 
 pub(crate) struct RemoveOptions<'a> {
     pub source: &'a str,
@@ -42,7 +42,7 @@ struct Removed {
     section: &'static str,
 }
 
-pub(crate) fn run(opts: &RemoveOptions) -> Result<Outcome> {
+pub(crate) fn run(opts: &RemoveOptions<'_>) -> Result<Outcome> {
     let path = super::source_edit::resolve_local_config_path(opts.config)?;
     if !path.exists() {
         return Err(err(format!("config not found: {}", path.display())));
@@ -212,7 +212,7 @@ fn remove_by_kind(
 /// JSON or text confirmation. JSON emits a structured list; text prints one
 /// uncolored line per removal (only the target is colored), matching the
 /// kasetto-cli-style edit-line conventions.
-fn emit_result(opts: &RemoveOptions, removed: &[Removed], dry: bool) -> Result<()> {
+fn emit_result(opts: &RemoveOptions<'_>, removed: &[Removed], dry: bool) -> Result<()> {
     if opts.as_json {
         let items: Vec<_> = removed
             .iter()
@@ -240,7 +240,7 @@ fn emit_result(opts: &RemoveOptions, removed: &[Removed], dry: bool) -> Result<(
         }
     }
     if dry {
-        crate::ui::print_tip("run without `--dry-run` to apply", plain);
+        print_tip("run without `--dry-run` to apply", plain);
     }
     Ok(())
 }

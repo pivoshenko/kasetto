@@ -23,15 +23,15 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::colors::{ACCENT, ATTENTION, ERROR, RESET, SECONDARY, SUCCESS};
-use crate::commands::sync::inline_mcp_lock_asset;
 use crate::commands::Outcome;
-use crate::error::{err, Result};
+use crate::commands::sync::inline_mcp_lock_asset;
+use crate::error::{Result, err};
 use crate::fsops::{
     hash_dir, join_dest_csv, load_config_any, now_unix, resolve_destinations,
     resolve_mcp_settings_targets, scope_root, select_targets,
 };
-use crate::lock::{load_lock, save_lock, LockFile};
-use crate::model::{resolve_scope, Config, McpSpec, Scope, SkillEntry};
+use crate::lock::{LockFile, load_lock, save_lock};
+use crate::model::{Config, McpSpec, Scope, SkillEntry, resolve_scope};
 use crate::profile::read_skill_profile_from_dir;
 use crate::source::materialize_source;
 use crate::ui::{eprint_error, print_json};
@@ -48,7 +48,7 @@ pub(crate) struct LockOptions<'a> {
     pub upgrade_only: Vec<String>,
 }
 
-pub(crate) fn run(opts: &LockOptions) -> Result<Outcome> {
+pub(crate) fn run(opts: &LockOptions<'_>) -> Result<Outcome> {
     let started = Instant::now();
     let config_path = opts
         .config
@@ -343,13 +343,13 @@ fn diff_summary(
         }
     }
     for (id, prev) in prev_assets {
-        if let Some(now) = next.assets.get(id) {
-            if now.hash != prev.hash || now.source_revision != prev.source_revision {
-                out.push(Drift {
-                    status: DriftStatus::Updated,
-                    id: id.clone(),
-                });
-            }
+        if let Some(now) = next.assets.get(id)
+            && (now.hash != prev.hash || now.source_revision != prev.source_revision)
+        {
+            out.push(Drift {
+                status: DriftStatus::Updated,
+                id: id.clone(),
+            });
         }
     }
     for id in next.assets.keys() {

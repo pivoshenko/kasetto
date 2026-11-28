@@ -1,6 +1,6 @@
 //! Module that contains repository URL parsing into a structured [`RepoUrl`].
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 use super::hosts::{is_bitbucket_host, is_gitea_style_host, is_gitlab_host};
 

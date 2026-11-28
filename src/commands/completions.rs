@@ -1,7 +1,7 @@
 //! Module that contains `kasetto completions`, which writes shell completion scripts to stdout.
 
 use clap::CommandFactory;
-use clap_complete::{generate, Shell};
+use clap_complete::{Shell, generate};
 
 use crate::cli::Cli;
 use crate::error::Result;

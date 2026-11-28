@@ -14,7 +14,7 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{dirs_kasetto_cache, hash_str, http_client, now_unix};
 
 /// Refresh a cached lookup at most once per 24h.
@@ -69,10 +69,10 @@ pub(super) fn store<T: Serialize>(namespace: &str, key: &str, value: &T) {
     let Some(path) = path(namespace, key) else {
         return;
     };
-    if let Some(parent) = path.parent() {
-        if fs::create_dir_all(parent).is_err() {
-            return;
-        }
+    if let Some(parent) = path.parent()
+        && fs::create_dir_all(parent).is_err()
+    {
+        return;
     }
     let entry = Entry {
         checked_at: now_unix(),
@@ -112,10 +112,8 @@ where
     R: DeserializeOwned,
     T: Serialize + DeserializeOwned,
 {
-    if !refresh {
-        if let Some(hit) = lookup::<Option<T>>(namespace, url) {
-            return Ok(hit);
-        }
+    if !refresh && let Some(hit) = lookup::<Option<T>>(namespace, url) {
+        return Ok(hit);
     }
     let resp = http_client()?
         .get(url)

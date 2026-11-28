@@ -8,26 +8,26 @@ mod types;
 use std::path::PathBuf;
 
 pub(crate) use agent::{
-    agent_global_targets, agent_project_targets, all_agent_global_targets,
+    Agent, AgentField, agent_global_targets, agent_project_targets, all_agent_global_targets,
     all_agent_project_targets, all_command_global_targets, all_command_project_targets,
     all_instruction_global_targets, all_instruction_project_targets, all_mcp_project_targets,
     all_mcp_settings_targets, all_skill_global_targets, all_skill_project_targets,
     command_global_targets, command_project_targets, instruction_global_targets,
     instruction_project_targets, mcp_settings_project_targets, mcp_settings_targets,
-    skill_global_targets, skill_project_targets, Agent, AgentField,
+    skill_global_targets, skill_project_targets,
 };
 pub(crate) use config::{
-    resolve_scope, AgentEntry, AgentSourceSpec, AgentsField, CommandEntry, CommandsField, Config,
-    GitPin, InstructionEntry, InstructionsField, McpEntry, McpsField, PluginSourceSpec,
-    PluginsField, Scope, SkillTarget, SkillsField, SourceSpec,
+    AgentEntry, AgentSourceSpec, AgentsField, CommandEntry, CommandsField, Config, GitPin,
+    InstructionEntry, InstructionsField, McpEntry, McpsField, PluginSourceSpec, PluginsField,
+    Scope, SkillTarget, SkillsField, SourceSpec, resolve_scope,
 };
 pub(crate) use config::{
-    CommandSourceSpec, InlineMcpSpec, InstructionSourceSpec, McpSourceSpec, McpSpec, INLINE_SOURCE,
+    CommandSourceSpec, INLINE_SOURCE, InlineMcpSpec, InstructionSourceSpec, McpSourceSpec, McpSpec,
 };
 pub(crate) use config::{OnMissing, SecretsConfig};
 pub(crate) use types::{
-    Action, AuditGate, AuditViolation, InstalledSkill, Report, SkillEntry, State, Summary,
-    SyncFailure, LOCK_VERSION,
+    Action, AuditGate, AuditViolation, InstalledSkill, LOCK_VERSION, Report, SkillEntry, State,
+    Summary, SyncFailure,
 };
 
 /// How Kasetto merges pack `mcpServers` into an agent config file.

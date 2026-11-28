@@ -12,10 +12,10 @@ use std::path::{Component, Path};
 
 use serde_json::{Map, Value};
 
-use crate::error::{err, Result};
-use crate::fsops::{hash_dir, hash_str, resolve_path, SettingsFile};
+use crate::error::{Result, err};
+use crate::fsops::{SettingsFile, hash_dir, hash_str, resolve_path};
 use crate::model::PluginSourceSpec;
-use crate::source::{is_local_source, parse_repo_url, RepoUrl};
+use crate::source::{RepoUrl, is_local_source, parse_repo_url};
 
 const MARKETPLACES: &str = "extraKnownMarketplaces";
 const ENABLED: &str = "enabledPlugins";
@@ -275,10 +275,10 @@ fn remove_entry(
         return Ok(false);
     }
     map.remove(name);
-    if map.is_empty() {
-        if let Some(root) = sf.data.as_object_mut() {
-            root.remove(key);
-        }
+    if map.is_empty()
+        && let Some(root) = sf.data.as_object_mut()
+    {
+        root.remove(key);
     }
     sf.save()?;
     Ok(true)

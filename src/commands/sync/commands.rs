@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{hash_file, now_unix, relativize_dest, resolve_command_targets};
 use crate::lock::LockFile;
 use crate::model::{Action, CommandTarget, CommandsField, Summary};
@@ -14,8 +14,8 @@ use crate::source::{discover_commands, materialize_source, resolve_command_entry
 use crate::ui::with_spinner_transient;
 
 use super::{
-    remove_stale as remove_stale_shared, sync_label_with, update_active_for_source, StaleEntry,
-    SyncContext,
+    StaleEntry, SyncContext, remove_stale as remove_stale_shared, sync_label_with,
+    update_active_for_source,
 };
 
 struct PendingCommand {
@@ -29,7 +29,7 @@ struct PendingCommand {
 }
 
 pub(super) fn sync_commands(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -59,17 +59,17 @@ pub(super) fn sync_commands(
         let desired_names = desired_command_names(src, lock);
 
         // `--locked`/`--frozen`: the lock must be able to satisfy the config
-        if ctx.locked {
-            if let Err(e) = ensure_locked_satisfiable_commands(src, &desired_names, lock) {
-                summary.failed += 1;
-                actions.push(Action {
-                    source: Some(src.source.clone()),
-                    skill: None,
-                    status: "locked_error".into(),
-                    error: Some(e.to_string()),
-                });
-                continue;
-            }
+        if ctx.locked
+            && let Err(e) = ensure_locked_satisfiable_commands(src, &desired_names, lock)
+        {
+            summary.failed += 1;
+            actions.push(Action {
+                source: Some(src.source.clone()),
+                skill: None,
+                status: "locked_error".into(),
+                error: Some(e.to_string()),
+            });
+            continue;
         }
 
         let update_active = update_active_for_source(ctx, &src.source, &desired_names);
@@ -379,11 +379,11 @@ fn ensure_locked_satisfiable_commands(
 }
 
 fn apply_pending(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
-    targets: &[crate::model::CommandTarget],
+    targets: &[CommandTarget],
     pending: &[PendingCommand],
 ) -> Result<()> {
     let mut last_source = String::new();
@@ -449,7 +449,7 @@ fn apply_pending(
 }
 
 fn remove_stale(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,

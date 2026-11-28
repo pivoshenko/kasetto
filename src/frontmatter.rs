@@ -4,7 +4,7 @@
 //! (`instructions`): a source file may open with a `---`-fenced YAML block, which is
 //! split off from the body so each pipeline can transform the two parts.
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 /// A parsed Markdown-with-YAML-frontmatter source.
 #[derive(Debug, Clone)]
@@ -78,11 +78,12 @@ mod tests {
     fn parses_frontmatter_and_body() {
         let text = "---\ndescription: hi\nargument-hint: <n>\n---\nBody here.\n";
         let p = parse(text).unwrap();
-        assert!(p
-            .frontmatter
-            .as_deref()
-            .unwrap()
-            .contains("description: hi"));
+        assert!(
+            p.frontmatter
+                .as_deref()
+                .unwrap()
+                .contains("description: hi")
+        );
         assert_eq!(p.body, "Body here.\n");
         assert_eq!(p.description().as_deref(), Some("hi"));
     }

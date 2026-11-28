@@ -142,8 +142,8 @@ mod tests {
     }
 
     fn with_cache_env(dir: &Path) -> CacheEnv {
-        std::env::set_var("XDG_CACHE_HOME", dir);
-        std::env::remove_var("KASETTO_NO_CACHE");
+        crate::fsops::set_test_env("XDG_CACHE_HOME", dir);
+        crate::fsops::remove_test_env("KASETTO_NO_CACHE");
         CacheEnv {
             _dir: dir.to_path_buf(),
         }
@@ -182,8 +182,8 @@ mod tests {
         let _g = ENV_LOCK.lock().unwrap();
         let home = temp_dir("kasetto-cache-off");
         fs::create_dir_all(&home).unwrap();
-        std::env::set_var("XDG_CACHE_HOME", &home);
-        std::env::set_var("KASETTO_NO_CACHE", "1");
+        crate::fsops::set_test_env("XDG_CACHE_HOME", &home);
+        crate::fsops::set_test_env("KASETTO_NO_CACHE", "1");
 
         let url = "https://example.com/o/r/archive/v2.0.tar.gz";
         assert!(lookup(url).is_none());
@@ -192,7 +192,7 @@ mod tests {
             "store is a no-op when off"
         );
 
-        std::env::remove_var("KASETTO_NO_CACHE");
+        crate::fsops::remove_test_env("KASETTO_NO_CACHE");
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -219,8 +219,8 @@ mod tests {
         fs::create_dir_all(&base).unwrap();
         let file = base.join("not-a-dir");
         fs::write(&file, b"x").unwrap();
-        std::env::set_var("XDG_CACHE_HOME", &file);
-        std::env::remove_var("KASETTO_NO_CACHE");
+        crate::fsops::set_test_env("XDG_CACHE_HOME", &file);
+        crate::fsops::remove_test_env("KASETTO_NO_CACHE");
 
         // store() must return None (a miss), not an Err, so the caller can fall
         // back to direct extraction instead of failing the sync
@@ -232,7 +232,7 @@ mod tests {
         assert!(out.is_none(), "uncreatable cache dir degrades to a miss");
         assert!(!extracted, "extract closure must not run when setup fails");
 
-        std::env::remove_var("XDG_CACHE_HOME");
+        crate::fsops::remove_test_env("XDG_CACHE_HOME");
         let _ = fs::remove_dir_all(&base);
     }
 }

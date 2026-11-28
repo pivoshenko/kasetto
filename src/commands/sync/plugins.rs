@@ -22,7 +22,7 @@ use crate::plugins::{
 use crate::source::materialize_source;
 use crate::ui::with_spinner_transient;
 
-use super::{sync_label_with, update_active_for_source, SyncContext};
+use super::{SyncContext, sync_label_with, update_active_for_source};
 
 const PLUGIN: &str = "plugin";
 const MARKETPLACE: &str = "plugin-marketplace";
@@ -47,7 +47,7 @@ fn plugin_of(id: &str) -> &str {
 /// Declare marketplaces and enable plugins so every plugin target matches the
 /// config, and prune the keys Kasetto set for plugins no longer configured.
 pub(super) fn sync_plugins(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -78,12 +78,12 @@ pub(super) fn sync_plugins(
             }
         };
 
-        if ctx.locked {
-            if let Err(msg) = locked_satisfiable(src, &desired_names, lock) {
-                protect(&mut desired_ids);
-                fail(summary, actions, &src.source, "locked_error", msg);
-                continue;
-            }
+        if ctx.locked
+            && let Err(msg) = locked_satisfiable(src, &desired_names, lock)
+        {
+            protect(&mut desired_ids);
+            fail(summary, actions, &src.source, "locked_error", msg);
+            continue;
         }
 
         let update_active = update_active_for_source(ctx, &src.source, &desired_names);
@@ -257,7 +257,7 @@ struct Plan {
 }
 
 fn apply_plan(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -669,7 +669,7 @@ fn locked_satisfiable(
 /// the config no longer wants. A marketplace entry whose source the user changed
 /// since is left in place.
 fn remove_stale(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -881,9 +881,10 @@ mod tests {
             entry.destination,
             ".claude/settings.json,.github/copilot/settings.json"
         );
-        assert!(lock
-            .assets
-            .contains_key(&marketplace_asset_id(&src.to_string_lossy())));
+        assert!(
+            lock.assets
+                .contains_key(&marketplace_asset_id(&src.to_string_lossy()))
+        );
 
         let (s, _) = run(&cfg, &project, &mut lock);
         assert_eq!((s.unchanged, s.installed, s.updated), (1, 0, 0));
@@ -922,11 +923,13 @@ mod tests {
         let mut lock = LockFile::default();
         let (s, actions) = run(&cfg, &project, &mut lock);
         assert_eq!(s.broken, 1);
-        assert!(actions[0]
-            .error
-            .as_deref()
-            .unwrap()
-            .contains("different source"));
+        assert!(
+            actions[0]
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("different source")
+        );
         assert_eq!(
             fs::read_to_string(project.join(".claude/settings.json")).unwrap(),
             original
@@ -951,9 +954,11 @@ mod tests {
 
         let mut lock = LockFile::default();
         assert_eq!(run(&cfg, &project, &mut lock).0.installed, 1);
-        assert!(!lock
-            .assets
-            .contains_key(&marketplace_asset_id(&src.to_string_lossy())));
+        assert!(
+            !lock
+                .assets
+                .contains_key(&marketplace_asset_id(&src.to_string_lossy()))
+        );
 
         // Dropping the plugin removes Kasetto's enable key but not the user's marketplace
         let empty = cfg_with(vec![Agent::ClaudeCode], Vec::new());
@@ -1252,9 +1257,10 @@ mod tests {
         let none = cfg_with(vec![Agent::ClaudeCode], Vec::new());
         let (s, _) = run(&none, &project, &mut lock);
         assert_eq!((s.removed, s.broken), (0, 2));
-        assert!(lock
-            .assets
-            .contains_key(&plugin_asset_id(&src.to_string_lossy(), "pstack")));
+        assert!(
+            lock.assets
+                .contains_key(&plugin_asset_id(&src.to_string_lossy(), "pstack"))
+        );
         let _ = fs::remove_dir_all(&src);
         let _ = fs::remove_dir_all(&project);
     }

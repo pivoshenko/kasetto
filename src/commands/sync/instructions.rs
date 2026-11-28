@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{hash_file, now_unix, relativize_dest, resolve_instruction_targets};
 use crate::instructions::{apply_instruction, dest_present, dest_token, teardown_dest};
 use crate::lock::LockFile;
@@ -14,8 +14,8 @@ use crate::source::{discover_instructions, materialize_source, resolve_instructi
 use crate::ui::with_spinner_transient;
 
 use super::{
-    remove_stale as remove_stale_shared, sync_label_with, update_active_for_source, StaleEntry,
-    SyncContext,
+    StaleEntry, SyncContext, remove_stale as remove_stale_shared, sync_label_with,
+    update_active_for_source,
 };
 
 struct PendingInstruction {
@@ -29,7 +29,7 @@ struct PendingInstruction {
 }
 
 pub(super) fn sync_instructions(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -60,17 +60,17 @@ pub(super) fn sync_instructions(
     for (i, src) in ctx.cfg.instructions.iter().enumerate() {
         let desired_names = desired_instruction_names(src, lock);
 
-        if ctx.locked {
-            if let Err(e) = ensure_locked_satisfiable_instructions(src, &desired_names, lock) {
-                summary.failed += 1;
-                actions.push(Action {
-                    source: Some(src.source.clone()),
-                    skill: None,
-                    status: "locked_error".into(),
-                    error: Some(e.to_string()),
-                });
-                continue;
-            }
+        if ctx.locked
+            && let Err(e) = ensure_locked_satisfiable_instructions(src, &desired_names, lock)
+        {
+            summary.failed += 1;
+            actions.push(Action {
+                source: Some(src.source.clone()),
+                skill: None,
+                status: "locked_error".into(),
+                error: Some(e.to_string()),
+            });
+            continue;
         }
 
         let update_active = update_active_for_source(ctx, &src.source, &desired_names);
@@ -390,7 +390,7 @@ fn ensure_locked_satisfiable_instructions(
 }
 
 fn apply_pending(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -462,7 +462,7 @@ fn apply_pending(
 }
 
 fn remove_stale(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -769,9 +769,11 @@ mod tests {
         let ctx = make_ctx(&cfg, &project, false);
         sync_instructions(&ctx, &mut lock, &mut summary, &mut actions).unwrap();
         assert_eq!(summary.installed, 1);
-        assert!(fs::read_to_string(project.join("CLAUDE.md"))
-            .unwrap()
-            .contains("body"));
+        assert!(
+            fs::read_to_string(project.join("CLAUDE.md"))
+                .unwrap()
+                .contains("body")
+        );
 
         // Reconfigure to OpenClaw (no project instruction target) while keeping
         // `instructions:` set: the orphaned managed block + lock entry must be pruned
@@ -833,12 +835,13 @@ mod tests {
         let mut actions = Vec::new();
         sync_instructions(&ctx, &mut lock, &mut summary, &mut actions).unwrap();
         assert_eq!(summary.installed, 1);
-        assert!(lock
-            .get_tracked_asset(
+        assert!(
+            lock.get_tracked_asset(
                 "instructions",
                 &format!("instructions::{}::style", src_root.to_string_lossy())
             )
-            .is_some());
+            .is_some()
+        );
 
         let mut summary2 = Summary::default();
         let mut actions2 = Vec::new();

@@ -1,12 +1,11 @@
 //! Module that contains `kasetto self update`, which replaces the running binary
 //! from GitHub releases.
 
-use sha2::{Digest, Sha256};
 use std::fs;
 
 use crate::colors::{ACCENT, ATTENTION, RESET, SECONDARY, SUCCESS};
-use crate::error::{err, Result};
-use crate::fsops::http_client;
+use crate::error::{Result, err};
+use crate::fsops::{hash_bytes, http_client};
 use crate::profile::list_color_enabled;
 use crate::ui::{
     animations_enabled, print_json, print_update_closer, relativize_home, with_spinner,
@@ -275,7 +274,7 @@ fn verify_checksum(data: &[u8], asset_name: &str, checksums_text: &str) -> Resul
             ))
         })?;
 
-    let actual = format!("{:x}", Sha256::digest(data));
+    let actual = hash_bytes(data);
     if actual != expected {
         return Err(err(format!(
             "checksum mismatch for {asset_name}: expected {expected}, got {actual}"
@@ -322,7 +321,7 @@ mod tests {
     #[test]
     fn verify_checksum_passes_on_match() {
         let data = b"hello world";
-        let hash = format!("{:x}", Sha256::digest(data));
+        let hash = hash_bytes(data);
         let checksums = format!("{hash}  kasetto-aarch64-apple-darwin.tar.gz\n");
         verify_checksum(data, "kasetto-aarch64-apple-darwin.tar.gz", &checksums).unwrap();
     }
@@ -350,7 +349,7 @@ mod tests {
     #[test]
     fn verify_checksum_handles_multiple_entries() {
         let data = b"binary content";
-        let hash = format!("{:x}", Sha256::digest(data));
+        let hash = hash_bytes(data);
         let checksums = format!(
             "aaaa  kasetto-x86_64-unknown-linux-gnu.tar.gz\n{hash}  kasetto-aarch64-apple-darwin.tar.gz\nbbbb  kasetto-x86_64-apple-darwin.tar.gz\n"
         );

@@ -211,10 +211,20 @@ impl SyncArgs {
 /// surface receives the flag: `lock` and the top-level error handler decide
 /// color from `color_stdout_enabled` / `color_stderr_enabled`, which read the
 /// environment. Without the mirror, `--color never` still colored them.
+///
+/// The environment writes here are not proven sound. `app::dispatch` spawns
+/// the update-check worker before this runs, and that worker's DNS lookup goes
+/// through libc `getaddrinfo`, which glibc lets read the environment without
+/// std's env lock. The race predates edition 2024, which only made it visible
+/// by marking `set_var` and `remove_var` unsafe.
 fn resolve_plain(plain_flag: bool, color: ColorMode) -> bool {
     let plain = match color {
         ColorMode::Always => {
-            std::env::set_var("CLICOLOR_FORCE", "1");
+            // SAFETY: not fully upheld, see `resolve_plain`
+            #[allow(unsafe_code)]
+            unsafe {
+                std::env::set_var("CLICOLOR_FORCE", "1");
+            }
             plain_flag
         }
         ColorMode::Never => true,
@@ -222,8 +232,12 @@ fn resolve_plain(plain_flag: bool, color: ColorMode) -> bool {
     };
     if plain {
         // Both probes check CLICOLOR_FORCE first, so it would outrank NO_COLOR
-        std::env::remove_var("CLICOLOR_FORCE");
-        std::env::set_var("NO_COLOR", "1");
+        // SAFETY: not fully upheld, see `resolve_plain`
+        #[allow(unsafe_code)]
+        unsafe {
+            std::env::remove_var("CLICOLOR_FORCE");
+            std::env::set_var("NO_COLOR", "1");
+        }
     }
     if plain_flag {
         crate::ui::eprint_warn("--plain is deprecated; use --color never instead", plain);

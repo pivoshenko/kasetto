@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
-use crate::fsops::{copy_dir, hash_dir, now_unix, now_unix_str, select_targets, BrokenSkill};
+use crate::error::{Result, err};
+use crate::fsops::{BrokenSkill, copy_dir, hash_dir, now_unix, now_unix_str, select_targets};
 use crate::model::{Action, SkillEntry, SkillsField, SourceSpec, State};
 use crate::profile::read_skill_profile_from_dir;
 use crate::source::materialize_source;
@@ -15,7 +15,7 @@ use crate::ui::with_spinner_transient;
 use crate::{model::Summary, state::RuntimeState};
 
 use super::{
-    remove_stale, sync_label_with, update_active_for_source, StaleEntry, SyncContext, SyncMut,
+    StaleEntry, SyncContext, SyncMut, remove_stale, sync_label_with, update_active_for_source,
 };
 
 /// Lock key for a skill: `<source>::<name>`. Single point of truth so the key
@@ -28,7 +28,7 @@ fn skill_key(source: &str, skill: &str) -> String {
 /// agent dir the skill is written to, relative to the scope root. Delegates to
 /// the shared [`crate::fsops::join_dest_csv`] so this and the `lock` command's
 /// write path stay in lockstep.
-fn dest_csv(ctx: &SyncContext, skill_name: &str) -> String {
+fn dest_csv(ctx: &SyncContext<'_>, skill_name: &str) -> String {
     crate::fsops::join_dest_csv(ctx.destinations, skill_name, &ctx.scope_root)
 }
 
@@ -73,7 +73,7 @@ struct DestStatus {
 }
 
 fn dest_status(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     cache: &mut HashCache,
     skill_name: &str,
     expected_hash: &str,
@@ -104,7 +104,7 @@ enum Plan {
     LockedError(String),
 }
 
-pub(super) fn sync_skills(ctx: &SyncContext, sm: &mut SyncMut<'_>) -> Result<()> {
+pub(super) fn sync_skills(ctx: &SyncContext<'_>, sm: &mut SyncMut<'_>) -> Result<()> {
     let mut desired_keys = HashSet::new();
     let mut cache = HashCache::default();
 
@@ -117,11 +117,11 @@ pub(super) fn sync_skills(ctx: &SyncContext, sm: &mut SyncMut<'_>) -> Result<()>
         let desired = desired_skill_names(src, sm.state);
 
         // `--locked`/`--frozen`: the lock must be able to satisfy the config
-        if ctx.locked {
-            if let Err(e) = ensure_locked_satisfiable(src, &desired, sm.state) {
-                plans.push(Plan::LockedError(e.to_string()));
-                continue;
-            }
+        if ctx.locked
+            && let Err(e) = ensure_locked_satisfiable(src, &desired, sm.state)
+        {
+            plans.push(Plan::LockedError(e.to_string()));
+            continue;
         }
 
         let update_active = update_active_for_source(ctx, &src.source, &desired);
@@ -211,7 +211,7 @@ pub(super) fn sync_skills(ctx: &SyncContext, sm: &mut SyncMut<'_>) -> Result<()>
 /// carried as strings (the error type need not cross threads) and surfaced in
 /// the deterministic Phase 3 walk.
 fn materialize_fetch_sources(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     plans: &[Plan],
 ) -> HashMap<usize, std::result::Result<crate::source::MaterializedSource, String>> {
     use rayon::prelude::*;
@@ -237,7 +237,7 @@ fn materialize_fetch_sources(
 /// Phase 3 (download path): install/update each selected skill from an
 /// already-materialized source, then clean up its throwaway stage dir.
 fn process_fetched_source(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     sm: &mut SyncMut<'_>,
     cache: &mut HashCache,
     desired_keys: &mut HashSet<String>,
@@ -292,7 +292,7 @@ fn process_fetched_source(
 /// Skip path: no network. Each desired skill is honored from the lock; the
 /// copy source is a known-good on-disk destination (re-hashed to verify).
 fn sync_source_from_lock(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     sm: &mut SyncMut<'_>,
     cache: &mut HashCache,
     desired_keys: &mut HashSet<String>,
@@ -344,7 +344,7 @@ struct SkillJob<'a> {
 }
 
 fn process_single_skill(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     sm: &mut SyncMut<'_>,
     cache: &mut HashCache,
     desired_keys: &mut HashSet<String>,
@@ -372,10 +372,10 @@ fn process_single_skill(
             .unwrap_or(false);
 
         if is_unchanged {
-            if !ctx.dry_run {
-                if let Some(entry) = sm.state.skills.get_mut(&key) {
-                    entry.description = profile_description.clone();
-                }
+            if !ctx.dry_run
+                && let Some(entry) = sm.state.skills.get_mut(&key)
+            {
+                entry.description = profile_description.clone();
             }
             sm.summary.unchanged += 1;
             sm.actions.push(Action {
@@ -445,7 +445,7 @@ fn process_single_skill(
 /// re-hashed on every destination; a known-good destination repairs any
 /// missing/mismatched copy. The lock entry is left untouched (same hash + revision).
 fn process_locked_skill(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     sm: &mut SyncMut<'_>,
     cache: &mut HashCache,
     entry: &SkillEntry,
@@ -564,7 +564,7 @@ fn ensure_locked_satisfiable(src: &SourceSpec, desired: &[String], state: &State
 /// desired skill lacks a lock entry, or its locked copy is missing/mismatched on
 /// any destination with no good local copy available to repair from.
 fn needs_fetch(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     cache: &mut HashCache,
     src: &SourceSpec,
     desired: &[String],
@@ -605,7 +605,11 @@ fn needs_fetch(
 /// the bookkeeping (summary bump + action push) stays identical across kinds;
 /// the closure handles the skill-specific teardown (rm dir, drop state entry,
 /// drop runtime timestamp).
-fn remove_stale_skills(ctx: &SyncContext, sm: &mut SyncMut<'_>, desired_keys: &HashSet<String>) {
+fn remove_stale_skills(
+    ctx: &SyncContext<'_>,
+    sm: &mut SyncMut<'_>,
+    desired_keys: &HashSet<String>,
+) {
     // On-disk dirs a *kept* skill still occupies. A stale entry must never
     // delete one of these: two source keys can resolve to the same physical
     // path (retargeting a source from a URL to a local dir keeps the skill

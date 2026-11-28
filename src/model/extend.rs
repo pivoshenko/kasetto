@@ -224,8 +224,9 @@ mod tests {
     fn merge_instructions_uses_same_instructions() {
         let base =
             yaml("instructions:\n  - source: https://x/a\n    ref: v1\n    instructions: \"*\"\n");
-        let overlay =
-            yaml("instructions:\n  - source: https://x/a\n    ref: v1\n    instructions:\n      - style\n");
+        let overlay = yaml(
+            "instructions:\n  - source: https://x/a\n    ref: v1\n    instructions:\n      - style\n",
+        );
         let merged = merge_yaml(base, overlay);
         let Value::Sequence(seq) = merged.get("instructions").unwrap() else {
             panic!("expected sequence")

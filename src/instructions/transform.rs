@@ -130,10 +130,10 @@ pub(crate) fn scan_managed_block_ids(text: &str) -> Vec<String> {
     while let Some(i) = rest.find(PREFIX) {
         let after = &rest[i + PREFIX.len()..];
         let Some(j) = after.find(CLOSE) else { break };
-        if let Some(id) = after[..j].strip_suffix(" START") {
-            if looks_like_block_id(id) {
-                out.push(id.to_string());
-            }
+        if let Some(id) = after[..j].strip_suffix(" START")
+            && looks_like_block_id(id)
+        {
+            out.push(id.to_string());
         }
         rest = &after[j + CLOSE.len()..];
     }

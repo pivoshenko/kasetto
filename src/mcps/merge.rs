@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::SettingsFile;
 
 type ServerMap = serde_json::Map<String, serde_json::Value>;
@@ -88,13 +88,13 @@ pub(super) fn merge_opencode_mcp_object(
 }
 
 fn normalize_vscode_server(mut value: serde_json::Value) -> serde_json::Value {
-    if let Some(obj) = value.as_object_mut() {
-        if !obj.contains_key("type") {
-            if obj.contains_key("command") {
-                obj.insert("type".into(), serde_json::json!("stdio"));
-            } else if obj.contains_key("url") {
-                obj.insert("type".into(), serde_json::json!("http"));
-            }
+    if let Some(obj) = value.as_object_mut()
+        && !obj.contains_key("type")
+    {
+        if obj.contains_key("command") {
+            obj.insert("type".into(), serde_json::json!("stdio"));
+        } else if obj.contains_key("url") {
+            obj.insert("type".into(), serde_json::json!("http"));
         }
     }
     value

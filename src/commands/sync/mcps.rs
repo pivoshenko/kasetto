@@ -5,22 +5,22 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{
     dirs_home, dirs_kasetto_config, hash_file, now_unix, resolve_mcp_settings_targets,
 };
 use crate::lock::{AssetEntry, LockFile};
 use crate::mcps::{merge_mcp_config, remove_mcp_server, servers_present_in_settings};
 use crate::model::{
-    all_mcp_project_targets, all_mcp_settings_targets, Action, InlineMcpSpec, McpSettingsTarget,
-    McpSpec, McpsField, Scope, Summary, INLINE_SOURCE,
+    Action, INLINE_SOURCE, InlineMcpSpec, McpSettingsTarget, McpSpec, McpsField, Scope, Summary,
+    all_mcp_project_targets, all_mcp_settings_targets,
 };
 use crate::source::{discover_mcps, materialize_source, resolve_mcp_entry};
 use crate::ui::with_spinner_transient;
 
 use super::{
-    file_name_str, remove_stale as remove_stale_shared, sync_label_with, update_active_for_source,
-    StaleEntry, SyncContext,
+    StaleEntry, SyncContext, file_name_str, remove_stale as remove_stale_shared, sync_label_with,
+    update_active_for_source,
 };
 
 /// An MCP entry ready to be installed or updated.
@@ -97,7 +97,7 @@ struct McpRun<'a> {
 }
 
 pub(super) fn sync_mcps(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -131,17 +131,17 @@ pub(super) fn sync_mcps(
         let desired_file_names = desired_mcp_file_names(src, lock);
 
         // `--locked`/`--frozen`: the lock must be able to satisfy the config
-        if ctx.locked {
-            if let Err(e) = ensure_locked_satisfiable_mcps(src, &desired_file_names, lock) {
-                run.summary.failed += 1;
-                run.actions.push(Action {
-                    source: Some(src.source.clone()),
-                    skill: None,
-                    status: "locked_error".into(),
-                    error: Some(e.to_string()),
-                });
-                continue;
-            }
+        if ctx.locked
+            && let Err(e) = ensure_locked_satisfiable_mcps(src, &desired_file_names, lock)
+        {
+            run.summary.failed += 1;
+            run.actions.push(Action {
+                source: Some(src.source.clone()),
+                skill: None,
+                status: "locked_error".into(),
+                error: Some(e.to_string()),
+            });
+            continue;
         }
 
         // Whether any file in this source is targeted by `--update`. Drives the
@@ -260,7 +260,7 @@ pub(super) fn sync_mcps(
 /// Config is source of truth, so this prunes the lock and clears the managed
 /// servers from every known target as best-effort, without fetching anything.
 fn prune_without_targets(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -288,7 +288,7 @@ fn prune_without_targets(
 
 /// Classify one inline `mcps[]` definition, which never touches the network.
 fn process_inline(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &LockFile,
     mcp_settings_list: &[McpSettingsTarget],
     inline: &InlineMcpSpec,
@@ -338,7 +338,7 @@ fn process_inline(
 
 /// Skip path: honor each desired MCP file straight from the lock, no network.
 fn honor_from_lock(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &LockFile,
     src: &crate::model::McpSourceSpec,
     desired_file_names: &[String],
@@ -436,7 +436,7 @@ fn resolve_source_mcps(
 
 /// Classify every MCP file a fetched source contributes.
 fn process_source_files(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &LockFile,
     mcp_settings_list: &[McpSettingsTarget],
     src: &crate::model::McpSourceSpec,
@@ -556,7 +556,7 @@ enum McpFileOutcome {
 /// broken). Side effects (summary counts, lock writes, desired-id tracking)
 /// stay with the caller so this stays a pure classification step.
 fn classify_mcp_file(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &LockFile,
     mcp_settings_list: &[McpSettingsTarget],
     source: &str,
@@ -582,7 +582,7 @@ fn classify_mcp_file(
 }
 
 fn classify_inline_mcp(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &LockFile,
     mcp_settings_list: &[McpSettingsTarget],
     entry: PendingMcp,
@@ -614,7 +614,7 @@ fn inline_hash(servers: &serde_json::Map<String, serde_json::Value>) -> Result<S
 }
 
 fn classify_mcp_servers(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &LockFile,
     mcp_settings_list: &[McpSettingsTarget],
     mut pending: PendingMcp,
@@ -680,7 +680,7 @@ fn desired_mcp_file_names(src: &crate::model::McpSourceSpec, lock: &LockFile) ->
 /// wildcard source has never been resolved, when any desired MCP file lacks a
 /// lock entry, or when the locked servers are not all present in every target.
 fn needs_fetch_mcps(
-    _ctx: &SyncContext,
+    _ctx: &SyncContext<'_>,
     src: &crate::model::McpSourceSpec,
     desired_file_names: &[String],
     lock: &LockFile,
@@ -763,11 +763,11 @@ fn ensure_locked_satisfiable_mcps(
 }
 
 fn apply_pending(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
-    mcp_settings_list: &[crate::model::McpSettingsTarget],
+    mcp_settings_list: &[McpSettingsTarget],
     pending: &[PendingMcp],
     still_declared: &HashSet<String>,
 ) -> Result<()> {
@@ -858,12 +858,12 @@ fn cleanup_staged(dirs: &[PathBuf]) {
 }
 
 fn remove_stale(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
     desired_mcp_ids: &HashSet<String>,
-    mcp_settings_list: &[crate::model::McpSettingsTarget],
+    mcp_settings_list: &[McpSettingsTarget],
 ) {
     let existing_mcps: Vec<(String, String)> = lock
         .list_tracked_asset_ids("mcp")
@@ -958,7 +958,7 @@ mod tests {
         serde_yaml::from_str("scope: project\nagent: claude-code\nmcps:\n  - name: laptop\n    servers: {gitea: {type: http, url: 'https://example.com/mcp'}}\n").unwrap()
     }
 
-    fn run_sync(ctx: &SyncContext, lock: &mut LockFile) -> Summary {
+    fn run_sync(ctx: &SyncContext<'_>, lock: &mut LockFile) -> Summary {
         let mut summary = Summary::default();
         sync_mcps(ctx, lock, &mut summary, &mut Vec::new()).unwrap();
         summary
@@ -974,7 +974,7 @@ mod tests {
         let creds = project.join("fixture.yaml");
         let mut lock = LockFile::default();
         let mut ctx = project_ctx(&cfg, &project);
-        let mut sync_with_token = |ctx: &mut SyncContext, token: &str| {
+        let mut sync_with_token = |ctx: &mut SyncContext<'_>, token: &str| {
             fs::write(&creds, format!("inline_test_token: {token}\n")).unwrap();
             ctx.secrets = crate::secrets::SecretContext::from_config(
                 cfg.secrets.as_ref(),
@@ -1135,9 +1135,11 @@ mod tests {
         ctx.locked = true;
         let summary = run_sync(&ctx, &mut lock);
         assert_eq!((summary.updated, summary.failed), (1, 0));
-        assert!(project_mcp_settings(&project)["mcpServers"]
-            .get("gitea")
-            .is_some());
+        assert!(
+            project_mcp_settings(&project)["mcpServers"]
+                .get("gitea")
+                .is_some()
+        );
         assert_eq!(serde_json::to_value(&lock).unwrap(), pinned);
         fs::remove_dir_all(project).unwrap();
     }
@@ -1502,9 +1504,9 @@ mod tests {
         let lock = LockFile::default();
         let no_targets: Vec<McpSettingsTarget> = Vec::new();
         // SyncContext is not needed by needs_fetch_mcps (ignored arg); build a minimal one
-        let cfg = crate::model::Config {
+        let cfg = Config {
             destination: None,
-            scope: Some(crate::model::Scope::Project),
+            scope: Some(Scope::Project),
             agent: None,
             skills: Vec::new(),
             mcps: Vec::new(),
@@ -1521,7 +1523,7 @@ mod tests {
             cfg_dir: &root,
             destinations: &[],
             scope_root: root.clone(),
-            scope: crate::model::Scope::Project,
+            scope: Scope::Project,
             dry_run: false,
             animate: false,
             plain: true,
@@ -1540,7 +1542,7 @@ mod tests {
         let mut lock2 = LockFile::default();
         lock2.save_tracked_asset(
             "mcp::https://github.com/org/pack::foo.json",
-            crate::lock::AssetEntry {
+            AssetEntry {
                 kind: "mcp".into(),
                 name: "foo.json".into(),
                 hash: "h1".into(),
@@ -1561,9 +1563,9 @@ mod tests {
         // `--update vercel` against a source holding both vercel.json and
         // notion.json must force-remerge only vercel.json; remerging notion.json
         // (overwrite) would clobber hand-edited servers from a sibling file
-        let cfg = crate::model::Config {
+        let cfg = Config {
             destination: None,
-            scope: Some(crate::model::Scope::Project),
+            scope: Some(Scope::Project),
             agent: None,
             skills: Vec::new(),
             mcps: Vec::new(),
@@ -1580,7 +1582,7 @@ mod tests {
             cfg_dir: &root,
             destinations: &[],
             scope_root: root.clone(),
-            scope: crate::model::Scope::Project,
+            scope: Scope::Project,
             dry_run: false,
             animate: false,
             plain: true,
@@ -1614,9 +1616,9 @@ mod tests {
 
     #[test]
     fn update_local_activates_local_sources_only() {
-        let cfg = crate::model::Config {
+        let cfg = Config {
             destination: None,
-            scope: Some(crate::model::Scope::Project),
+            scope: Some(Scope::Project),
             agent: None,
             skills: Vec::new(),
             mcps: Vec::new(),
@@ -1633,7 +1635,7 @@ mod tests {
             cfg_dir: &root,
             destinations: &[],
             scope_root: root.clone(),
-            scope: crate::model::Scope::Project,
+            scope: Scope::Project,
             dry_run: false,
             animate: false,
             plain: true,

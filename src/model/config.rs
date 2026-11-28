@@ -464,20 +464,20 @@ impl McpSpec {
     }
 }
 
-fn unique_inline_names<'de, D>(deserializer: D) -> std::result::Result<Vec<McpSpec>, D::Error>
+fn unique_inline_names<'de, D>(deserializer: D) -> Result<Vec<McpSpec>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let mcps = Vec::<McpSpec>::deserialize(deserializer)?;
     let mut names = std::collections::HashSet::new();
     for spec in &mcps {
-        if let McpSpec::Inline(inline) = spec {
-            if !names.insert(&inline.name) {
-                return Err(serde::de::Error::custom(format!(
-                    "duplicate inline MCP name `{}`",
-                    inline.name
-                )));
-            }
+        if let McpSpec::Inline(inline) = spec
+            && !names.insert(&inline.name)
+        {
+            return Err(serde::de::Error::custom(format!(
+                "duplicate inline MCP name `{}`",
+                inline.name
+            )));
         }
     }
     Ok(mcps)
@@ -498,7 +498,7 @@ struct RawMcpSpec {
 impl TryFrom<RawMcpSpec> for McpSpec {
     type Error = &'static str;
 
-    fn try_from(raw: RawMcpSpec) -> std::result::Result<Self, Self::Error> {
+    fn try_from(raw: RawMcpSpec) -> Result<Self, Self::Error> {
         match (raw.source, raw.mcps, raw.name, raw.servers) {
             (Some(source), Some(mcps), _, None) => Ok(Self::Source(McpSourceSpec {
                 source,

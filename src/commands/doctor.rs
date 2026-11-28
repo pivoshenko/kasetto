@@ -8,8 +8,8 @@ use crate::colors::{ACCENT, ERROR, RESET, SECONDARY};
 use crate::commands::Outcome;
 use crate::error::Result;
 use crate::fsops::{resolve_dest, resolve_plugin_targets, scope_root};
-use crate::lock::{load_lock, lock_path, LockFile};
-use crate::model::{resolve_scope, PluginSourceSpec, PluginTarget, Scope, SyncFailure};
+use crate::lock::{LockFile, load_lock, lock_path};
+use crate::model::{PluginSourceSpec, PluginTarget, Scope, SyncFailure, resolve_scope};
 use crate::plugins::{declared_source_hash, marketplace_source, plugin_enabled, source_hash};
 use crate::profile::{format_updated_ago, list_color_enabled};
 use crate::state::load_runtime_state;
@@ -244,10 +244,10 @@ pub(crate) fn run(
     }
 
     print_section_header("Checks", None, true, !color);
-    let lock_ok = std::path::Path::new(&output.lock_file).exists() || !output.lock_file.is_empty();
+    let lock_ok = Path::new(&output.lock_file).exists() || !output.lock_file.is_empty();
     print_check(lock_ok, "Lock file readable", !color);
-    let install_ok = std::path::Path::new(&output.installation_path).exists()
-        || output.installation_path == "none";
+    let install_ok =
+        Path::new(&output.installation_path).exists() || output.installation_path == "none";
     print_check(install_ok, "Install path writable", !color);
     print_check(
         output.failures.is_empty(),
@@ -381,7 +381,7 @@ pub(crate) fn run(
     Ok(outcome)
 }
 
-fn collect_command_dirs(scope: crate::model::Scope, project_root: &Path) -> Vec<CommandDirCheck> {
+fn collect_command_dirs(scope: Scope, project_root: &Path) -> Vec<CommandDirCheck> {
     // Scope COMMAND DIRECTORIES to the agents the config actually wires
     // If no config or no agents configured, fall back to every supported agent
     // (debugging view: "what does kasetto know how to write to?")
@@ -391,14 +391,14 @@ fn collect_command_dirs(scope: crate::model::Scope, project_root: &Path) -> Vec<
             Err(_) => Vec::new(),
         };
     let targets = match scope {
-        crate::model::Scope::Project => {
+        Scope::Project => {
             if agents.is_empty() {
                 crate::model::all_command_project_targets(project_root)
             } else {
                 crate::model::command_project_targets(project_root, &agents)
             }
         }
-        crate::model::Scope::Global => match crate::fsops::dirs_home() {
+        Scope::Global => match crate::fsops::dirs_home() {
             Ok(home) => {
                 if agents.is_empty() {
                     crate::model::all_command_global_targets(&home)
@@ -418,21 +418,21 @@ fn collect_command_dirs(scope: crate::model::Scope, project_root: &Path) -> Vec<
         .collect()
 }
 
-fn collect_agent_dirs(scope: crate::model::Scope, project_root: &Path) -> Vec<CommandDirCheck> {
+fn collect_agent_dirs(scope: Scope, project_root: &Path) -> Vec<CommandDirCheck> {
     let agents: Vec<crate::model::Agent> =
         match crate::fsops::load_config_any(&crate::default_config_path()) {
             Ok((cfg, _, _)) => cfg.agents(),
             Err(_) => Vec::new(),
         };
     let targets = match scope {
-        crate::model::Scope::Project => {
+        Scope::Project => {
             if agents.is_empty() {
                 crate::model::all_agent_project_targets(project_root)
             } else {
                 crate::model::agent_project_targets(project_root, &agents)
             }
         }
-        crate::model::Scope::Global => match crate::fsops::dirs_home() {
+        Scope::Global => match crate::fsops::dirs_home() {
             Ok(home) => {
                 if agents.is_empty() {
                     crate::model::all_agent_global_targets(&home)
@@ -455,7 +455,7 @@ fn collect_agent_dirs(scope: crate::model::Scope, project_root: &Path) -> Vec<Co
 /// Advisory notes derived from the config. Empty when there is no readable
 /// config, since there is nothing declared to compare the tools against.
 fn collect_warnings(
-    scope: crate::model::Scope,
+    scope: Scope,
     project_root: &Path,
     root: &Path,
     lock: &LockFile,
@@ -492,8 +492,8 @@ fn collect_warnings(
                 root,
             ));
             out.push(match scope {
-                crate::model::Scope::Project => "project plugins apply after each user trusts the folder; Claude Code fetches an external-source plugin from a committed settings file only after each user installs it".to_string(),
-                crate::model::Scope::Global => "each tool installs enabled plugins at its next session start (`/reload-plugins` in an open Claude Code session)".to_string(),
+                Scope::Project => "project plugins apply after each user trusts the folder; Claude Code fetches an external-source plugin from a committed settings file only after each user installs it".to_string(),
+                Scope::Global => "each tool installs enabled plugins at its next session start (`/reload-plugins` in an open Claude Code session)".to_string(),
             });
         }
     }
@@ -501,16 +501,13 @@ fn collect_warnings(
 }
 
 /// Configured tools whose preset has no plugin settings file for `scope`.
-fn tools_without_plugins(
-    agents: &[crate::model::Agent],
-    scope: crate::model::Scope,
-) -> Vec<String> {
+fn tools_without_plugins(agents: &[crate::model::Agent], scope: Scope) -> Vec<String> {
     let probe = Path::new("/");
     agents
         .iter()
         .filter(|a| match scope {
-            crate::model::Scope::Global => a.plugins_global_target(probe).is_none(),
-            crate::model::Scope::Project => a.plugins_project_target(probe).is_none(),
+            Scope::Global => a.plugins_global_target(probe).is_none(),
+            Scope::Project => a.plugins_project_target(probe).is_none(),
         })
         .filter_map(|a| serde_yaml::to_string(a).ok().map(|s| s.trim().to_string()))
         .collect()
@@ -598,16 +595,13 @@ fn hand_added_marketplaces(
 }
 
 /// Configured tools whose preset has no subagent directory for `scope`.
-fn tools_without_subagents(
-    agents: &[crate::model::Agent],
-    scope: crate::model::Scope,
-) -> Vec<String> {
+fn tools_without_subagents(agents: &[crate::model::Agent], scope: Scope) -> Vec<String> {
     let probe = Path::new("/");
     agents
         .iter()
         .filter(|a| match scope {
-            crate::model::Scope::Global => a.agents_global_path(probe).is_none(),
-            crate::model::Scope::Project => a.agents_project_path(probe).is_none(),
+            Scope::Global => a.agents_global_path(probe).is_none(),
+            Scope::Project => a.agents_project_path(probe).is_none(),
         })
         .filter_map(|a| serde_yaml::to_string(a).ok().map(|s| s.trim().to_string()))
         .collect()
@@ -634,11 +628,7 @@ fn short_kind(kind: &str) -> &str {
 /// `root` the locked skill destinations resolve under, so tracked vs untracked
 /// stays a clean diff. Commands/MCPs/instructions ignore `destination` and stay
 /// agent-based.
-fn collect_unmanaged(
-    scope: crate::model::Scope,
-    root: &Path,
-    lock: &crate::lock::LockFile,
-) -> Vec<UnmanagedEntry> {
+fn collect_unmanaged(scope: Scope, root: &Path, lock: &LockFile) -> Vec<UnmanagedEntry> {
     use crate::model::Scope;
     let cfg = crate::fsops::load_config_any(&crate::default_config_path())
         .ok()
@@ -1146,7 +1136,7 @@ mod tests {
         .unwrap();
 
         let owned: HashMap<PathBuf, HashSet<String>> = HashMap::new();
-        let found = find_orphan_blocks(&[agents.clone(), agents.clone()], &owned);
+        let found = find_orphan_blocks(&[agents.clone(), agents], &owned);
         assert_eq!(found.len(), 1);
 
         let _ = fs::remove_dir_all(&proj);
@@ -1284,7 +1274,7 @@ mod tests {
         let missing = PluginTarget {
             path: root.join("missing/settings.json"),
         };
-        let targets = [hand.clone(), same, owned, missing];
+        let targets = [hand, same, owned, missing];
 
         // Only the plugin asset is locked: the name comes from `plugin@marketplace`
         let mut lock = LockFile::default();
@@ -1329,14 +1319,16 @@ mod tests {
         assert!(warnings[0].contains("Kasetto leaves it alone"));
 
         // A source with nothing in the lock has no known marketplace name
-        assert!(hand_added_marketplaces(
-            std::slice::from_ref(&spec),
-            &root,
-            &LockFile::default(),
-            &targets,
-            &root,
-        )
-        .is_empty());
+        assert!(
+            hand_added_marketplaces(
+                std::slice::from_ref(&spec),
+                &root,
+                &LockFile::default(),
+                &targets,
+                &root,
+            )
+            .is_empty()
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

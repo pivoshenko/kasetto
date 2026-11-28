@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::model::Scope;
 
 /// Resolve a local, writable config path. Remote configs (HTTP/S) cannot be

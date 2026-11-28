@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use toml::Value as Toml;
 
 pub(super) fn merge_codex_config_toml(
@@ -51,7 +51,7 @@ pub(super) fn list_server_names(target_path: &Path) -> Vec<String> {
     let Ok(text) = fs::read_to_string(target_path) else {
         return Vec::new();
     };
-    let Ok(val) = text.parse::<Toml>() else {
+    let Ok(val) = toml::from_str::<Toml>(&text) else {
         return Vec::new();
     };
     val.get("mcp_servers")
@@ -63,7 +63,7 @@ pub(super) fn list_server_names(target_path: &Path) -> Vec<String> {
 /// One `[mcp_servers.<name>]` table converted to JSON. Read-only; `None` when
 /// the file or the server is absent.
 pub(super) fn read_server(server_name: &str, target_path: &Path) -> Option<serde_json::Value> {
-    let val = fs::read_to_string(target_path).ok()?.parse::<Toml>().ok()?;
+    let val: Toml = toml::from_str(&fs::read_to_string(target_path).ok()?).ok()?;
     let server = val.get("mcp_servers")?.get(server_name)?;
     serde_json::to_value(server).ok()
 }
@@ -72,7 +72,7 @@ pub(super) fn servers_present(server_names: &[String], target_path: &Path) -> bo
     let Ok(text) = fs::read_to_string(target_path) else {
         return false;
     };
-    let Ok(val) = text.parse::<Toml>() else {
+    let Ok(val) = toml::from_str::<Toml>(&text) else {
         return false;
     };
     let Some(map) = val.get("mcp_servers").and_then(|v| v.as_table()) else {
@@ -86,7 +86,7 @@ fn load_or_empty_toml(target_path: &Path) -> Result<Toml> {
         return Ok(Toml::Table(Default::default()));
     }
     let text = fs::read_to_string(target_path)?;
-    text.parse::<Toml>().map_err(|e| {
+    toml::from_str::<Toml>(&text).map_err(|e| {
         err(format!(
             "invalid Codex config TOML {}: {e}",
             target_path.display()

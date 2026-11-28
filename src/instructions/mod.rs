@@ -12,7 +12,7 @@ mod transform;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::frontmatter::parse;
 use crate::fsops::resolve_dest;
 use crate::model::InstructionTarget;
@@ -44,8 +44,7 @@ pub(crate) fn apply_instruction(
 
     if target.format.is_aggregate() {
         let existing = fs::read_to_string(&dest).unwrap_or_default();
-        let merged =
-            transform::upsert_block(&existing, &transform::block_id(source_url, name), &content);
+        let merged = transform::upsert_block(&existing, &block_id(source_url, name), &content);
         fs::write(&dest, merged).map_err(|e| {
             err(format!(
                 "failed to write instruction {}: {e}",
@@ -83,12 +82,11 @@ pub(crate) fn teardown_dest(token: &str, source_url: &str, name: &str, root: &Pa
     // `relativize_dest` stores verbatim when the dest is outside the scope root
     if let Some(rel) = token.strip_prefix("agg:") {
         let path = resolve_dest(rel, root);
-        if path.is_file() {
-            if let Ok(text) = fs::read_to_string(&path) {
-                let stripped =
-                    transform::remove_block(&text, &transform::block_id(source_url, name));
-                let _ = fs::write(&path, stripped);
-            }
+        if path.is_file()
+            && let Ok(text) = fs::read_to_string(&path)
+        {
+            let stripped = transform::remove_block(&text, &block_id(source_url, name));
+            let _ = fs::write(&path, stripped);
         }
     } else {
         // `file:<rel>` (or a bare path, for forward-compat) means delete the file

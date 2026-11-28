@@ -5,7 +5,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 
 use crate::colors::{ACCENT, ATTENTION, RESET, SECONDARY, SUCCESS};
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::dirs_kasetto_config;
 use crate::ui::{animations_enabled, eprint_warn, print_section_header, with_spinner_transient};
 use crate::{DEFAULT_CONFIG_FILENAME, DEFAULT_GLOBAL_CONFIG_FILENAME};

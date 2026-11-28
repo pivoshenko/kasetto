@@ -4,10 +4,10 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Component, Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::http_client;
 
-use super::auth::{auth_env_inline_help, http_fetch_auth_hint, UrlRequestAuth};
+use super::auth::{UrlRequestAuth, auth_env_inline_help, http_fetch_auth_hint};
 use super::parse::RepoUrl;
 
 /// Build archive URL for a branch name (uses `refs/heads/` prefix for GitHub).
@@ -309,8 +309,8 @@ mod tests {
     /// Build an in-memory `.tar.gz` from `(path, contents)` pairs, mirroring a
     /// host archive's `repo-<ref>/...` top-level wrapper.
     fn make_targz(entries: &[(&str, &[u8])]) -> Vec<u8> {
-        use flate2::write::GzEncoder;
         use flate2::Compression;
+        use flate2::write::GzEncoder;
         let mut buf = Vec::new();
         {
             let enc = GzEncoder::new(&mut buf, Compression::fast());
@@ -380,9 +380,10 @@ mod tests {
         )
         .expect("extract");
 
-        assert!(dst
-            .join("fastapi/.agents/skills/fastapi/SKILL.md")
-            .is_file());
+        assert!(
+            dst.join("fastapi/.agents/skills/fastapi/SKILL.md")
+                .is_file()
+        );
         assert!(!dst.join("fastapi/src").exists());
         assert!(!dst.join("docs").exists());
         let _ = fs::remove_dir_all(&dst);
@@ -391,8 +392,8 @@ mod tests {
     #[test]
     fn github_branch_archive_uses_refs_heads_prefix_without_token() {
         let _guard = ENV_LOCK.lock().unwrap();
-        std::env::remove_var("GITHUB_TOKEN");
-        std::env::remove_var("GH_TOKEN");
+        crate::fsops::remove_test_env("GITHUB_TOKEN");
+        crate::fsops::remove_test_env("GH_TOKEN");
         let parsed = RepoUrl::GitHub {
             host: "github.com".into(),
             owner: "o".into(),
@@ -406,28 +407,28 @@ mod tests {
     #[test]
     fn github_branch_archive_uses_api_endpoint_with_token() {
         let _guard = ENV_LOCK.lock().unwrap();
-        std::env::set_var("GITHUB_TOKEN", "test-token");
+        crate::fsops::set_test_env("GITHUB_TOKEN", "test-token");
         let parsed = RepoUrl::GitHub {
             host: "github.com".into(),
             owner: "o".into(),
             repo: "r".into(),
         };
         let (url, _) = remote_repo_archive_branch(&parsed, "main");
-        std::env::remove_var("GITHUB_TOKEN");
+        crate::fsops::remove_test_env("GITHUB_TOKEN");
         assert_eq!(url, "https://api.github.com/repos/o/r/tarball/main");
     }
 
     #[test]
     fn github_branch_archive_encodes_slash_in_ref_with_token() {
         let _guard = ENV_LOCK.lock().unwrap();
-        std::env::set_var("GITHUB_TOKEN", "test-token");
+        crate::fsops::set_test_env("GITHUB_TOKEN", "test-token");
         let parsed = RepoUrl::GitHub {
             host: "github.com".into(),
             owner: "o".into(),
             repo: "r".into(),
         };
         let (url, _) = remote_repo_archive_branch(&parsed, "feature/foo");
-        std::env::remove_var("GITHUB_TOKEN");
+        crate::fsops::remove_test_env("GITHUB_TOKEN");
         assert_eq!(
             url,
             "https://api.github.com/repos/o/r/tarball/feature%2Ffoo"
@@ -437,8 +438,8 @@ mod tests {
     #[test]
     fn github_ref_archive_uses_short_form_without_token() {
         let _guard = ENV_LOCK.lock().unwrap();
-        std::env::remove_var("GITHUB_TOKEN");
-        std::env::remove_var("GH_TOKEN");
+        crate::fsops::remove_test_env("GITHUB_TOKEN");
+        crate::fsops::remove_test_env("GH_TOKEN");
         let parsed = RepoUrl::GitHub {
             host: "github.com".into(),
             owner: "o".into(),
@@ -453,14 +454,14 @@ mod tests {
     #[test]
     fn github_ref_archive_encodes_slash_in_ref_with_token() {
         let _guard = ENV_LOCK.lock().unwrap();
-        std::env::set_var("GITHUB_TOKEN", "test-token");
+        crate::fsops::set_test_env("GITHUB_TOKEN", "test-token");
         let parsed = RepoUrl::GitHub {
             host: "github.com".into(),
             owner: "o".into(),
             repo: "r".into(),
         };
         let (url, _) = remote_repo_archive_ref(&parsed, "refs/tags/release/1.2");
-        std::env::remove_var("GITHUB_TOKEN");
+        crate::fsops::remove_test_env("GITHUB_TOKEN");
         assert_eq!(
             url,
             "https://api.github.com/repos/o/r/tarball/refs%2Ftags%2Frelease%2F1.2"

@@ -10,15 +10,15 @@
 use serde::Serialize;
 
 use crate::audit::{
-    audit_all, collect_targets, source_label, AssetKind, AuditOutcome, AuditResult, RiskLevel,
-    MCP_PROVIDERS, REPO_LEVEL_NOTE,
+    AssetKind, AuditOutcome, AuditResult, MCP_PROVIDERS, REPO_LEVEL_NOTE, RiskLevel, audit_all,
+    collect_targets, source_label,
 };
 use crate::colors::{ACCENT, ATTENTION, ERROR, INFRA, RESET, SECONDARY, SUCCESS};
 use crate::commands::Outcome;
 use crate::error::Result;
 use crate::fsops::scope_root;
 use crate::lock::load_lock;
-use crate::model::{resolve_scope, Scope};
+use crate::model::{Scope, resolve_scope};
 use crate::ui::{
     animations_enabled, color_stdout_enabled, pluralize, print_json, print_section_header,
     print_source_header, print_tip, print_tree_leaf, risk_badge, with_spinner_transient,
@@ -64,7 +64,7 @@ struct Summary {
     errors: usize,
 }
 
-pub(crate) fn run(opts: &AuditOptions) -> Result<Outcome> {
+pub(crate) fn run(opts: &AuditOptions<'_>) -> Result<Outcome> {
     let scope = resolve_scope(opts.scope_override, None);
     let project_root = std::env::current_dir().unwrap_or_default();
     let lock = load_lock(scope, &project_root)?;
@@ -402,7 +402,7 @@ fn truncate(s: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audit::{AssetAudit, AuditTarget, Verdict, AGENT_UNAUDITED, PLUGIN_UNAUDITED};
+    use crate::audit::{AGENT_UNAUDITED, AssetAudit, AuditTarget, PLUGIN_UNAUDITED, Verdict};
 
     fn result(kind: AssetKind, outcome: AuditOutcome) -> AuditResult {
         AuditResult {

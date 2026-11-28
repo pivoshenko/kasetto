@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 const MAX_COPY_DEPTH: u32 = 32;
 

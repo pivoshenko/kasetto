@@ -20,7 +20,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::colors::{ACCENT, ATTENTION, RESET, SECONDARY};
 use crate::commands::self_update::is_newer;
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{dirs_kasetto_cache, http_client};
 use crate::profile::list_color_enabled;
 
@@ -73,10 +73,10 @@ fn update_check_disabled() -> bool {
 
 fn cache_path() -> Option<PathBuf> {
     // Test override
-    if let Ok(dir) = std::env::var("KASETTO_CACHE_DIR") {
-        if !dir.is_empty() {
-            return Some(PathBuf::from(dir).join(CACHE_FILE));
-        }
+    if let Ok(dir) = std::env::var("KASETTO_CACHE_DIR")
+        && !dir.is_empty()
+    {
+        return Some(PathBuf::from(dir).join(CACHE_FILE));
     }
     dirs_kasetto_cache().ok().map(|d| d.join(CACHE_FILE))
 }
@@ -120,10 +120,10 @@ pub(crate) fn spawn_background_check() -> Option<UpdateCheckHandle> {
     }
     let path = cache_path()?;
     let now = now_secs();
-    if let Some(entry) = read_cache(&path) {
-        if cache_is_fresh(&entry, now) {
-            return None;
-        }
+    if let Some(entry) = read_cache(&path)
+        && cache_is_fresh(&entry, now)
+    {
+        return None;
     }
 
     let (tx, rx) = mpsc::channel();
@@ -266,15 +266,15 @@ mod tests {
 
     #[test]
     fn opt_out_env_var_skips_the_check() {
-        std::env::set_var("KASETTO_NO_UPDATE_CHECK", "1");
+        crate::fsops::set_test_env("KASETTO_NO_UPDATE_CHECK", "1");
         assert!(update_check_disabled());
         // no network: the opt-out short-circuits before the thread is spawned
         assert!(spawn_background_check().is_none());
 
-        std::env::set_var("KASETTO_NO_UPDATE_CHECK", "0");
+        crate::fsops::set_test_env("KASETTO_NO_UPDATE_CHECK", "0");
         assert!(!update_check_disabled());
 
-        std::env::remove_var("KASETTO_NO_UPDATE_CHECK");
+        crate::fsops::remove_test_env("KASETTO_NO_UPDATE_CHECK");
         assert!(!update_check_disabled());
     }
 
@@ -282,21 +282,21 @@ mod tests {
     fn opt_out_ignores_a_populated_cache() {
         let dir = temp_dir("kasetto-notifier-optout");
         fs::create_dir_all(&dir).unwrap();
-        std::env::set_var("KASETTO_CACHE_DIR", &dir);
+        crate::fsops::set_test_env("KASETTO_CACHE_DIR", &dir);
         let entry = CacheEntry {
             checked_at: now_secs(),
             latest_version: "99.0.0".into(),
         };
         write_cache(&dir.join(CACHE_FILE), &entry).unwrap();
 
-        std::env::remove_var("KASETTO_NO_UPDATE_CHECK");
+        crate::fsops::remove_test_env("KASETTO_NO_UPDATE_CHECK");
         assert!(read_cached_entry().is_some());
 
-        std::env::set_var("KASETTO_NO_UPDATE_CHECK", "1");
+        crate::fsops::set_test_env("KASETTO_NO_UPDATE_CHECK", "1");
         assert!(read_cached_entry().is_none());
 
-        std::env::remove_var("KASETTO_NO_UPDATE_CHECK");
-        std::env::remove_var("KASETTO_CACHE_DIR");
+        crate::fsops::remove_test_env("KASETTO_NO_UPDATE_CHECK");
+        crate::fsops::remove_test_env("KASETTO_CACHE_DIR");
         let _ = fs::remove_dir_all(&dir);
     }
 

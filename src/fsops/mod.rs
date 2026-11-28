@@ -12,12 +12,12 @@ mod settings;
 pub(crate) use cache::{lookup as source_cache_lookup, store as source_cache_store};
 pub(crate) use config::load_config_any;
 pub(crate) use config_edit::{
-    insert_item, item_exists, remove_item, remove_names, Pin, RemoveOutcome, Section, Selector,
-    SourceItem,
+    Pin, RemoveOutcome, Section, Selector, SourceItem, insert_item, item_exists, remove_item,
+    remove_names,
 };
 pub(crate) use copy::copy_dir;
 pub(crate) use dirs::{dirs_home, dirs_kasetto_cache, dirs_kasetto_config, dirs_kasetto_data};
-pub(crate) use hash::{hash_dir, hash_file, hash_str};
+pub(crate) use hash::{hash_bytes, hash_dir, hash_file, hash_str};
 pub(crate) use http::http_client;
 pub(crate) use settings::SettingsFile;
 
@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::model::{Config, Scope, SkillTarget, SkillsField};
 
 pub(crate) type TargetSelection = (Vec<(String, PathBuf)>, Vec<BrokenSkill>);
@@ -117,11 +117,7 @@ pub(crate) fn resolve_path(base: &Path, raw: &str) -> PathBuf {
         },
         None => PathBuf::from(raw),
     };
-    if p.is_absolute() {
-        p
-    } else {
-        base.join(p)
-    }
+    if p.is_absolute() { p } else { base.join(p) }
 }
 
 /// Returns one skills path per configured agent, respecting scope.
@@ -164,10 +160,10 @@ pub(crate) fn resolve_mcp_settings_targets(
     match scope {
         Scope::Project => {
             for a in agents {
-                if let Some(t) = a.mcp_project_target(project_root) {
-                    if seen.insert(t.path.clone()) {
-                        out.push(t);
-                    }
+                if let Some(t) = a.mcp_project_target(project_root)
+                    && seen.insert(t.path.clone())
+                {
+                    out.push(t);
                 }
             }
         }
@@ -175,10 +171,10 @@ pub(crate) fn resolve_mcp_settings_targets(
             let home = dirs_home()?;
             let kasetto_config = dirs_kasetto_config()?;
             for a in agents {
-                if let Some(t) = a.mcp_settings_target(&home, &kasetto_config) {
-                    if seen.insert(t.path.clone()) {
-                        out.push(t);
-                    }
+                if let Some(t) = a.mcp_settings_target(&home, &kasetto_config)
+                    && seen.insert(t.path.clone())
+                {
+                    out.push(t);
                 }
             }
         }
@@ -201,20 +197,20 @@ pub(crate) fn resolve_command_targets(
     match scope {
         Scope::Project => {
             for a in agents {
-                if let Some(t) = a.commands_project_path(project_root) {
-                    if seen.insert(t.path.clone()) {
-                        out.push(t);
-                    }
+                if let Some(t) = a.commands_project_path(project_root)
+                    && seen.insert(t.path.clone())
+                {
+                    out.push(t);
                 }
             }
         }
         Scope::Global => {
             let home = dirs_home()?;
             for a in agents {
-                if let Some(t) = a.commands_global_path(&home) {
-                    if seen.insert(t.path.clone()) {
-                        out.push(t);
-                    }
+                if let Some(t) = a.commands_global_path(&home)
+                    && seen.insert(t.path.clone())
+                {
+                    out.push(t);
                 }
             }
         }
@@ -237,20 +233,20 @@ pub(crate) fn resolve_instruction_targets(
     match scope {
         Scope::Project => {
             for a in agents {
-                if let Some(t) = a.instructions_project_path(project_root) {
-                    if seen.insert(t.path.clone()) {
-                        out.push(t);
-                    }
+                if let Some(t) = a.instructions_project_path(project_root)
+                    && seen.insert(t.path.clone())
+                {
+                    out.push(t);
                 }
             }
         }
         Scope::Global => {
             let home = dirs_home()?;
             for a in agents {
-                if let Some(t) = a.instructions_global_path(&home) {
-                    if seen.insert(t.path.clone()) {
-                        out.push(t);
-                    }
+                if let Some(t) = a.instructions_global_path(&home)
+                    && seen.insert(t.path.clone())
+                {
+                    out.push(t);
                 }
             }
         }
@@ -276,10 +272,10 @@ pub(crate) fn resolve_agent_targets(
             None => a.agents_project_path(project_root),
             Some(home) => a.agents_global_path(home),
         };
-        if let Some(t) = target {
-            if seen.insert(t.path.clone()) {
-                out.push(t);
-            }
+        if let Some(t) = target
+            && seen.insert(t.path.clone())
+        {
+            out.push(t);
         }
     }
     Ok(out)
@@ -302,10 +298,10 @@ pub(crate) fn resolve_plugin_targets(
             None => a.plugins_project_target(project_root),
             Some(home) => a.plugins_global_target(home),
         };
-        if let Some(t) = target {
-            if seen.insert(t.path.clone()) {
-                out.push(t);
-            }
+        if let Some(t) = target
+            && seen.insert(t.path.clone())
+        {
+            out.push(t);
         }
     }
     Ok(out)
@@ -375,11 +371,7 @@ pub(crate) fn join_dest_csv(destinations: &[PathBuf], skill_name: &str, root: &P
 /// are returned unchanged.
 pub(crate) fn resolve_dest(stored: &str, root: &Path) -> PathBuf {
     let p = PathBuf::from(stored);
-    if p.is_absolute() {
-        p
-    } else {
-        root.join(p)
-    }
+    if p.is_absolute() { p } else { root.join(p) }
 }
 
 pub(crate) fn now_unix() -> u64 {
@@ -405,6 +397,29 @@ pub(crate) fn temp_dir(prefix: &str) -> PathBuf {
         .expect("clock")
         .as_nanos();
     std::env::temp_dir().join(format!("{prefix}-{}-{seq}-{nonce}", std::process::id()))
+}
+
+/// Set an environment variable from a test.
+///
+/// Edition 2024 makes `std::env::set_var` unsafe because a concurrent libc
+/// `getenv` from another thread is undefined behaviour. Test threads run in
+/// parallel, so this is sound only while nothing in the suite reads the
+/// environment outside `std::env`, which serializes its own reads and writes.
+#[cfg(test)]
+#[allow(unsafe_code)]
+pub(crate) fn set_test_env(key: &str, value: impl AsRef<std::ffi::OsStr>) {
+    // SAFETY: test-only, and the hermetic suite makes no libc env reads (no DNS,
+    // no foreign code) that std's env lock would not serialize against
+    unsafe { std::env::set_var(key, value) };
+}
+
+/// Remove an environment variable from a test. Same contract as [`set_test_env`].
+#[cfg(test)]
+#[allow(unsafe_code)]
+pub(crate) fn remove_test_env(key: &str) {
+    // SAFETY: test-only, and the hermetic suite makes no libc env reads (no DNS,
+    // no foreign code) that std's env lock would not serialize against
+    unsafe { std::env::remove_var(key) };
 }
 
 #[cfg(test)]

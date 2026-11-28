@@ -4,7 +4,7 @@ use reqwest::blocking::Client;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 static HTTP_CLIENT: OnceLock<std::result::Result<Client, String>> = OnceLock::new();
 

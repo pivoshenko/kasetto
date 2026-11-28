@@ -4,9 +4,9 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
-use crate::model::extend::{extract_extends, merge_yaml};
+use crate::error::{Result, err};
 use crate::model::Config;
+use crate::model::extend::{extract_extends, merge_yaml};
 use crate::source::{
     auth_env_inline_help, auth_for_request_url, http_fetch_auth_hint, rewrite_browse_to_raw_url,
 };
@@ -184,10 +184,11 @@ mod tests {
         let (cfg, _, _) = load_config_any(child.to_str().unwrap()).expect("load");
         assert_eq!(cfg.scope, Some(crate::model::Scope::Project));
         assert_eq!(cfg.skills.len(), 2);
-        assert!(cfg
-            .skills
-            .iter()
-            .any(|s| s.source == "https://x/a" && s.git_ref.as_deref() == Some("v1")));
+        assert!(
+            cfg.skills
+                .iter()
+                .any(|s| s.source == "https://x/a" && s.git_ref.as_deref() == Some("v1"))
+        );
         assert!(cfg.skills.iter().any(|s| s.source == "https://x/b"));
 
         let _ = fs::remove_dir_all(&root);

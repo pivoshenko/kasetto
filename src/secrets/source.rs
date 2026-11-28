@@ -12,10 +12,10 @@ use std::process::Command;
 
 use serde_yaml::Value as Yaml;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
-use super::template::SecretRef;
 use super::Secret;
+use super::template::SecretRef;
 
 pub(super) trait SecretSource {
     /// Short label used in "secret not found (searched: ...)" diagnostics.
@@ -560,18 +560,18 @@ mod tests {
 
     #[test]
     fn env_tag_reads_verbatim_and_chain_falls_back_to_uppercase() {
-        std::env::set_var("PLAIN_ENV_SECRET", "from_env_tag");
+        crate::fsops::set_test_env("PLAIN_ENV_SECRET", "from_env_tag");
         let got = EnvSource
             .get(&tagged_ref("env", "PLAIN_ENV_SECRET"))
             .unwrap();
         assert_eq!(got.unwrap().expose(), "from_env_tag");
-        std::env::remove_var("PLAIN_ENV_SECRET");
+        crate::fsops::remove_test_env("PLAIN_ENV_SECRET");
 
         // Chain `${kst_chain_only}` resolves the uppercased `KST_CHAIN_ONLY`
-        std::env::set_var("KST_CHAIN_ONLY", "from_chain");
+        crate::fsops::set_test_env("KST_CHAIN_ONLY", "from_chain");
         let got = EnvSource.get(&ref_for("kst_chain_only")).unwrap();
         assert_eq!(got.unwrap().expose(), "from_chain");
-        std::env::remove_var("KST_CHAIN_ONLY");
+        crate::fsops::remove_test_env("KST_CHAIN_ONLY");
     }
 
     #[test]

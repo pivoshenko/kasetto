@@ -847,11 +847,13 @@ mod tests {
                 .path,
             pr.join("CLAUDE.md")
         );
-        assert!(Agent::ClaudeCode
-            .instructions_project_path(pr)
-            .unwrap()
-            .format
-            .is_aggregate());
+        assert!(
+            Agent::ClaudeCode
+                .instructions_project_path(pr)
+                .unwrap()
+                .format
+                .is_aggregate()
+        );
         assert_eq!(
             Agent::Cursor.instructions_project_path(pr).unwrap().format,
             InstructionFormat::CursorMdc

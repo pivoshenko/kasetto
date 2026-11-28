@@ -6,14 +6,14 @@ mod parse;
 mod remote;
 
 pub(crate) use auth::{auth_env_inline_help, auth_for_request_url, http_fetch_auth_hint};
-pub(crate) use parse::{derive_browse_url, parse_repo_url, BrowseDerived, RepoUrl};
+pub(crate) use parse::{BrowseDerived, RepoUrl, derive_browse_url, parse_repo_url};
 pub(crate) use remote::rewrite_browse_to_raw_url;
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{resolve_path, source_cache_lookup, source_cache_store};
 use crate::model::{GitPin, SourceSpec};
 
@@ -52,16 +52,16 @@ fn fetch_ref_cached(
     }
 }
 
-fn repo_name_hint(parsed: &parse::RepoUrl) -> String {
+fn repo_name_hint(parsed: &RepoUrl) -> String {
     match parsed {
-        parse::RepoUrl::GitHub { repo, .. } => repo.clone(),
-        parse::RepoUrl::GitLab { project_path, .. } => project_path
+        RepoUrl::GitHub { repo, .. } => repo.clone(),
+        RepoUrl::GitLab { project_path, .. } => project_path
             .split('/')
             .next_back()
             .unwrap_or(project_path)
             .to_string(),
-        parse::RepoUrl::Bitbucket { repo_slug, .. } => repo_slug.clone(),
-        parse::RepoUrl::Gitea { repo, .. } => repo.clone(),
+        RepoUrl::Bitbucket { repo_slug, .. } => repo_slug.clone(),
+        RepoUrl::Gitea { repo, .. } => repo.clone(),
     }
 }
 
@@ -112,7 +112,7 @@ pub(crate) fn materialize_source(
     stage: &Path,
 ) -> Result<MaterializedSource> {
     if !is_local_source(&src.source) {
-        let parsed = parse::parse_repo_url(&src.source)?;
+        let parsed = parse_repo_url(&src.source)?;
         let pin = src.git_pin();
 
         // Only the requested sub-dir needs extracting; pass it down so a monorepo
@@ -212,10 +212,10 @@ fn discover_with_root_name(
     };
     discover_skills_in_subdir(root, &mut out)?;
     discover_skills_in_subdir(&root.join("skills"), &mut out)?;
-    if let Some(ref name) = root_skill_name {
-        if out.get(name).is_some_and(|p| p != root) {
-            eprintln!("warning: subdirectory skill `{name}` shadows root-level SKILL.md");
-        }
+    if let Some(ref name) = root_skill_name
+        && out.get(name).is_some_and(|p| p != root)
+    {
+        eprintln!("warning: subdirectory skill `{name}` shadows root-level SKILL.md");
     }
     Ok(out)
 }

@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::dirs_kasetto_config;
 use crate::model::{OnMissing, SecretsConfig};
 use crate::ui::eprint_warn;
@@ -24,7 +24,7 @@ use source::{
     KeePassSource, KeychainSource, OnePasswordSource, PassSource, SecretSource, VaultSource,
 };
 pub(crate) use template::has_placeholder;
-use template::{substitute, SecretRef};
+use template::{SecretRef, substitute};
 
 /// A resolved secret value. `Debug` is redacted so a value never leaks into a
 /// log line, panic message, or `--json` report.
@@ -213,19 +213,17 @@ impl SecretContext {
         }
         // A tagged ref no source claims is either unconfigured (keepass needs a
         // `secrets.keepass` block) or an unknown manager
-        if !handled {
-            if let Some(tag) = &r.tag {
-                if matches!(tag.as_str(), "kp" | "keepass") {
-                    return Err(err(format!(
-                        "secret source `{tag}` needs a `secrets.keepass` block with a `database` path"
-                    )));
-                }
+        if !handled && let Some(tag) = &r.tag {
+            if matches!(tag.as_str(), "kp" | "keepass") {
                 return Err(err(format!(
-                    "secret source `{tag}` is not supported (supported tags: env, crd, op, \
-                     vault, kp, aws, gcp, az, pass, keychain; or `${{kst_name}}` for the \
-                     env -> credentials.yaml chain)"
+                    "secret source `{tag}` needs a `secrets.keepass` block with a `database` path"
                 )));
             }
+            return Err(err(format!(
+                "secret source `{tag}` is not supported (supported tags: env, crd, op, \
+                     vault, kp, aws, gcp, az, pass, keychain; or `${{kst_name}}` for the \
+                     env -> credentials.yaml chain)"
+            )));
         }
         Ok(None)
     }
@@ -261,17 +259,17 @@ fn resolve_rel(cfg_dir: &Path, p: &str) -> PathBuf {
 #[cfg(unix)]
 pub(crate) fn warn_if_world_readable(path: &Path, plain: bool) {
     use std::os::unix::fs::PermissionsExt;
-    if let Ok(meta) = std::fs::metadata(path) {
-        if meta.permissions().mode() & 0o077 != 0 {
-            eprint_warn(
-                &format!(
-                    "{} is group/world-readable; run `chmod 600 {}`",
-                    path.display(),
-                    path.display()
-                ),
-                plain,
-            );
-        }
+    if let Ok(meta) = std::fs::metadata(path)
+        && meta.permissions().mode() & 0o077 != 0
+    {
+        eprint_warn(
+            &format!(
+                "{} is group/world-readable; run `chmod 600 {}`",
+                path.display(),
+                path.display()
+            ),
+            plain,
+        );
     }
 }
 
@@ -285,7 +283,7 @@ mod tests {
     fn ctx_from_yaml(yaml: &str, on_missing: OnMissing) -> SecretContext {
         let root: serde_yaml::Value = serde_yaml::from_str(yaml).unwrap();
         SecretContext {
-            sources: vec![Box::new(source::CredentialsFileSource::from_yaml(root))],
+            sources: vec![Box::new(CredentialsFileSource::from_yaml(root))],
             on_missing,
             plain: true,
             cache: RefCell::new(HashMap::new()),

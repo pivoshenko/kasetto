@@ -14,12 +14,12 @@ use std::path::{Path, PathBuf};
 
 use crate::colors::{INFO, RESET};
 use crate::commands::Outcome;
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{
-    insert_item, item_exists, now_unix, select_targets, Pin, Section, Selector, SourceItem,
+    Pin, Section, Selector, SourceItem, insert_item, item_exists, now_unix, select_targets,
 };
 use crate::model::{Scope, SkillTarget, SkillsField, SourceSpec};
-use crate::source::{derive_browse_url, materialize_source, BrowseDerived};
+use crate::source::{BrowseDerived, derive_browse_url, materialize_source};
 use crate::ui::{print_json, print_tip};
 
 pub(crate) struct AddOptions<'a> {
@@ -50,7 +50,7 @@ struct SectionEdit {
     item: SourceItem,
 }
 
-pub(crate) fn run(opts: &AddOptions) -> Result<Outcome> {
+pub(crate) fn run(opts: &AddOptions<'_>) -> Result<Outcome> {
     if opts.git_ref.is_some() && opts.branch.is_some() {
         return Err(err("--ref and --branch are mutually exclusive"));
     }
@@ -137,7 +137,7 @@ pub(crate) fn run(opts: &AddOptions) -> Result<Outcome> {
     Ok(Outcome::Success)
 }
 
-fn resolve_pin(opts: &AddOptions, derived: &BrowseDerived, at_ref: Option<&str>) -> Pin {
+fn resolve_pin(opts: &AddOptions<'_>, derived: &BrowseDerived, at_ref: Option<&str>) -> Pin {
     if let Some(r) = opts.git_ref {
         return Pin::Ref(r.to_string());
     }
@@ -164,7 +164,7 @@ fn resolve_pin(opts: &AddOptions, derived: &BrowseDerived, at_ref: Option<&str>)
 ///
 /// MCP entries never carry `sub-dir` (the schema has no such field there).
 fn plan_edits(
-    opts: &AddOptions,
+    opts: &AddOptions<'_>,
     source: &str,
     pin: &Pin,
     sub_dir: Option<&str>,
@@ -301,7 +301,12 @@ fn named_skills(edits: &[SectionEdit]) -> Option<&Vec<String>> {
 /// Print the action confirmation in the requested format. JSON output is
 /// structured; text output is the terse, source-only-colored line that the
 /// sync summary follows (see kasetto-cli-style).
-fn emit_result(opts: &AddOptions, source: &str, edits: &[SectionEdit], dry: bool) -> Result<()> {
+fn emit_result(
+    opts: &AddOptions<'_>,
+    source: &str,
+    edits: &[SectionEdit],
+    dry: bool,
+) -> Result<()> {
     if opts.as_json {
         let mut sections: Vec<&str> = edits.iter().map(|e| e.section.key()).collect();
         sections.dedup();
@@ -330,7 +335,7 @@ fn emit_result(opts: &AddOptions, source: &str, edits: &[SectionEdit], dry: bool
         println!("{verb} {INFO}{source}{RESET} to {sections}");
     }
     if dry {
-        crate::ui::print_tip("run without `--dry-run` to apply", plain);
+        print_tip("run without `--dry-run` to apply", plain);
     }
     Ok(())
 }

@@ -11,11 +11,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::http_client;
 
 use super::mcp::Package;
-use super::{cache, RiskLevel, Verdict};
+use super::{RiskLevel, Verdict, cache};
 
 const QUERY_URL: &str = "https://api.osv.dev/v1/query";
 const CACHE_NAMESPACE: &str = "osv";
@@ -74,10 +74,8 @@ fn query(pkg: &Package, refresh: bool) -> Result<QueryResponse> {
         pkg.name,
         pkg.version.as_deref().unwrap_or("*")
     );
-    if !refresh {
-        if let Some(hit) = cache::lookup(CACHE_NAMESPACE, &key) {
-            return Ok(hit);
-        }
+    if !refresh && let Some(hit) = cache::lookup(CACHE_NAMESPACE, &key) {
+        return Ok(hit);
     }
     let mut body = serde_json::json!({
         "package": {"name": pkg.name, "ecosystem": ecosystem},
@@ -144,12 +142,14 @@ fn to_verdicts(pkg: &Package, response: QueryResponse) -> Vec<Verdict> {
                 level,
                 summary: format!("{}: {detail}", v.id),
                 audited_at: v.modified,
-                categories: vec![if malicious {
-                    "malicious-package"
-                } else {
-                    "vulnerability"
-                }
-                .to_string()],
+                categories: vec![
+                    if malicious {
+                        "malicious-package"
+                    } else {
+                        "vulnerability"
+                    }
+                    .to_string(),
+                ],
             }
         })
         .collect()

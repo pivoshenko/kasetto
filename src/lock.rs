@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::dirs_kasetto_data;
-use crate::model::{Scope, SkillEntry, State, LOCK_VERSION};
+use crate::model::{LOCK_VERSION, Scope, SkillEntry, State};
 
 pub(crate) const LOCK_FILENAME: &str = "kasetto.lock";
 

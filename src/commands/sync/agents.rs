@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 use crate::fsops::{hash_file, now_unix, relativize_dest, resolve_agent_targets};
 use crate::lock::LockFile;
 use crate::model::{Action, AgentSourceSpec, AgentTarget, AgentsField, Scope, Summary};
@@ -14,8 +14,8 @@ use crate::subagents::{apply_agent, destination_path, dropped_fields, validate_a
 use crate::ui::with_spinner_transient;
 
 use super::{
-    remove_stale as remove_stale_shared, sync_label_with, update_active_for_source, StaleEntry,
-    SyncContext,
+    StaleEntry, SyncContext, remove_stale as remove_stale_shared, sync_label_with,
+    update_active_for_source,
 };
 
 struct PendingAgent {
@@ -34,7 +34,7 @@ struct PendingAgent {
 /// fields, for real writes and dry runs alike. The unchanged path never renders,
 /// so a repeat sync stays silent.
 pub(super) fn sync_agents(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -59,17 +59,17 @@ pub(super) fn sync_agents(
     for (i, src) in ctx.cfg.subagents.iter().enumerate() {
         let desired_names = desired_agent_names(src, lock);
 
-        if ctx.locked {
-            if let Err(e) = ensure_locked_satisfiable_agents(src, &desired_names, lock) {
-                summary.failed += 1;
-                actions.push(Action {
-                    source: Some(src.source.clone()),
-                    skill: None,
-                    status: "locked_error".into(),
-                    error: Some(e.to_string()),
-                });
-                continue;
-            }
+        if ctx.locked
+            && let Err(e) = ensure_locked_satisfiable_agents(src, &desired_names, lock)
+        {
+            summary.failed += 1;
+            actions.push(Action {
+                source: Some(src.source.clone()),
+                skill: None,
+                status: "locked_error".into(),
+                error: Some(e.to_string()),
+            });
+            continue;
         }
 
         let update_active = update_active_for_source(ctx, &src.source, &desired_names);
@@ -371,7 +371,7 @@ fn ensure_locked_satisfiable_agents(
 
 /// A target dir as the user would type it: relative to the project root, or
 /// under `~` for global scope (whose scope root is the home directory).
-fn display_target(ctx: &SyncContext, target: &AgentTarget) -> String {
+fn display_target(ctx: &SyncContext<'_>, target: &AgentTarget) -> String {
     let rel = relativize_dest(&target.path, &ctx.scope_root);
     if ctx.scope == Scope::Global && !std::path::Path::new(&rel).is_absolute() {
         format!("~/{rel}")
@@ -381,7 +381,7 @@ fn display_target(ctx: &SyncContext, target: &AgentTarget) -> String {
 }
 
 fn apply_pending(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
@@ -463,7 +463,7 @@ fn apply_pending(
 /// Lock-scoped orphan pass: only files the lock recorded are deleted, so a
 /// user-authored agent in the same directory is never touched.
 fn remove_stale(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,

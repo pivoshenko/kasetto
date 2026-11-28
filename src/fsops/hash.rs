@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 /// Mirrors `MAX_COPY_DEPTH` in `fsops::copy`: hashing follows symlinks the same
 /// way copying does, so it needs the same cycle guard
@@ -36,14 +36,21 @@ pub(crate) fn hash_dir(path: &Path) -> Result<String> {
         sha256_update_reader(&mut reader, &mut hasher, &mut buf)?;
         hasher.update([0]);
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(to_hex(&hasher.finalize()))
 }
 
 /// Hash an arbitrary string (used to key machine-local state by lock path).
 pub(crate) fn hash_str(s: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(s.as_bytes());
-    format!("{:x}", hasher.finalize())
+    hash_bytes(s.as_bytes())
+}
+
+/// Lowercase hex SHA-256 of `data`, the same format `checksums.txt` uses.
+pub(crate) fn hash_bytes(data: &[u8]) -> String {
+    to_hex(&Sha256::digest(data))
+}
+
+fn to_hex(digest: &[u8]) -> String {
+    digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Hash a single file (for MCPs tracking).
@@ -53,7 +60,7 @@ pub(crate) fn hash_file(path: &Path) -> Result<String> {
     let mut reader = BufReader::new(file);
     let mut buf = [0u8; 8192];
     sha256_update_reader(&mut reader, &mut hasher, &mut buf)?;
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(to_hex(&hasher.finalize()))
 }
 
 fn sha256_update_reader<R: Read>(

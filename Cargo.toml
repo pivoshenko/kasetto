@@ -1,7 +1,8 @@
 [package]
 name = "kasetto"
 version = "3.13.1"
-edition = "2021"
+edition = "2024"
+rust-version = "1.96"
 description = "A declarative AI agent environment manager, written in Rust."
 authors = ["Volodymyr Pivoshenko"]
 license = "MIT OR Apache-2.0"
@@ -48,13 +49,24 @@ predicates = "3"
 tempfile = "3"
 
 [lints.rust]
-unsafe_code = "forbid"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_qualifications = "deny"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 perf = { level = "warn", priority = -1 }
+await_holding_invalid_type = "deny"
+await_holding_lock = "deny"
 dbg_macro = "warn"
+expect_used = "deny"
+float_cmp = "deny"
+panic = "deny"
+redundant_clone = "deny"
 todo = "warn"
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
 
 [profile.release]
 codegen-units = 1

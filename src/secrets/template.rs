@@ -8,7 +8,7 @@
 //! expand at server-launch time is passed through untouched. Hand-rolled to
 //! avoid a `regex` dependency.
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 /// The literal placeholder prefix every secret reference opens with.
 const SENTINEL: &str = "${kst";

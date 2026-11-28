@@ -7,10 +7,10 @@ use crate::cli::ListKind;
 use crate::colors::{RESET, SECONDARY};
 use crate::error::Result;
 use crate::fsops::{resolve_dest, scope_root};
-use crate::lock::{load_lock, LockFile};
-use crate::model::{resolve_scope, InstalledSkill, Scope};
+use crate::lock::{LockFile, load_lock};
+use crate::model::{InstalledSkill, Scope, resolve_scope};
 use crate::profile::{format_updated_ago, read_skill_profile};
-use crate::state::{load_runtime_state, RuntimeState};
+use crate::state::{RuntimeState, load_runtime_state};
 use crate::ui::{
     color_stdout_enabled, print_json, print_section_header, print_source_header, print_tip,
     print_tree_leaf, short_source,

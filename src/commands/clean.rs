@@ -9,10 +9,10 @@ use crate::audit::clear_cache as clear_audit_cache;
 use crate::colors::{ACCENT, ATTENTION, ERROR, RESET, SECONDARY};
 use crate::error::Result;
 use crate::fsops::{dirs_home, dirs_kasetto_config, resolve_dest, scope_root};
-use crate::lock::{load_lock, save_lock, AssetEntry};
+use crate::lock::{AssetEntry, load_lock, save_lock};
 use crate::mcps::remove_mcp_server;
 use crate::model::{
-    all_mcp_project_targets, all_mcp_settings_targets, resolve_scope, Scope, State,
+    Scope, State, all_mcp_project_targets, all_mcp_settings_targets, resolve_scope,
 };
 use crate::profile::list_color_enabled;
 use crate::state::clear_runtime_state;

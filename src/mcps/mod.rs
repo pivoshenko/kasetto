@@ -282,7 +282,7 @@ mod tests {
             format: McpSettingsFormat::CodexToml,
         };
         merge_mcp_config(&src, &tgt, false).expect("merge");
-        let parsed: TomlVal = fs::read_to_string(&target).unwrap().parse().unwrap();
+        let parsed: TomlVal = toml::from_str(&fs::read_to_string(&target).unwrap()).unwrap();
         let mcp = parsed.get("mcp_servers").unwrap().as_table().unwrap();
         assert_eq!(mcp["demo"]["command"].as_str().unwrap(), "uvx");
         let args = mcp["demo"]["args"].as_array().unwrap();
@@ -303,17 +303,19 @@ mod tests {
             format: McpSettingsFormat::CodexToml,
         };
         merge_mcp_config(&src, &tgt, false).expect("merge");
-        let parsed: TomlVal = fs::read_to_string(&target).unwrap().parse().unwrap();
+        let parsed: TomlVal = toml::from_str(&fs::read_to_string(&target).unwrap()).unwrap();
         assert_eq!(
             parsed.get("model").and_then(|v| v.as_str()).unwrap(),
             "gpt-5.1"
         );
-        assert!(parsed
-            .get("mcp_servers")
-            .unwrap()
-            .as_table()
-            .unwrap()
-            .contains_key("new"));
+        assert!(
+            parsed
+                .get("mcp_servers")
+                .unwrap()
+                .as_table()
+                .unwrap()
+                .contains_key("new")
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -336,7 +338,7 @@ command = "b"
             format: McpSettingsFormat::CodexToml,
         };
         remove_mcp_server("a", &tgt).expect("remove");
-        let parsed: TomlVal = fs::read_to_string(&path).unwrap().parse().unwrap();
+        let parsed: TomlVal = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         let mcp = parsed["mcp_servers"].as_table().unwrap();
         assert!(!mcp.contains_key("a"));
         assert!(mcp.contains_key("b"));

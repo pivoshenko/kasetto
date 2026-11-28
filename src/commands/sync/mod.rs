@@ -21,8 +21,8 @@ use crate::commands::Outcome;
 use crate::error::Result;
 use crate::fsops::{load_config_any, now_unix, now_unix_str, resolve_destinations, scope_root};
 use crate::lock::{load_lock, save_lock};
-use crate::model::{resolve_scope, Action, Config, Report, Scope, State, Summary};
-use crate::state::{load_runtime_state, save_runtime_state, RuntimeState};
+use crate::model::{Action, Config, Report, Scope, State, Summary, resolve_scope};
+use crate::state::{RuntimeState, load_runtime_state, save_runtime_state};
 use crate::ui::{
     action_glyph, animations_enabled, pluralize, print_json, print_source_header,
     print_status_leaf, print_sync_chips, short_source, status_detail,
@@ -126,7 +126,7 @@ pub(crate) struct SyncOptions<'a> {
     pub fail_on_unverified: bool,
 }
 
-pub(crate) fn run(opts: &SyncOptions) -> Result<Outcome> {
+pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
     if opts.locked && opts.update {
         return Err(crate::error::err(
             "`--locked`/`--frozen` and `--update` are contradictory: \
@@ -481,7 +481,7 @@ fn print_resolution_header(report: &Report, plain: bool) {
 /// tail. Order: actions stay in the order the sync emitted them (already
 /// grouped by source per the underlying sync flow).
 fn print_sync_tree(report: &Report, plain: bool) {
-    let mut groups: Vec<(String, Vec<&crate::model::Action>)> = Vec::new();
+    let mut groups: Vec<(String, Vec<&Action>)> = Vec::new();
     for a in &report.actions {
         let src = a.source.as_deref().unwrap_or("-");
         if let Some(g) = groups.iter_mut().find(|(k, _)| k == src) {
@@ -510,7 +510,7 @@ fn print_sync_tree(report: &Report, plain: bool) {
 /// local path. Shared across the skill, command, instruction, agent, MCP, and
 /// plugin sync paths.
 pub(super) fn update_active_for_source(
-    ctx: &SyncContext,
+    ctx: &SyncContext<'_>,
     source: &str,
     desired: &[String],
 ) -> bool {
@@ -535,13 +535,13 @@ pub(super) fn sync_label_with(name: &str, source: &str, plain: bool, show_source
         (true, false) => format!(" {name}"),
         (false, true) => format!(
             " {ACCENT}{name}{RESET}  {SECONDARY}{}{RESET}",
-            crate::ui::short_source(source)
+            short_source(source)
         ),
         (false, false) => format!(" {ACCENT}{name}{RESET}"),
     }
 }
 
-pub(super) fn file_name_str(path: &std::path::Path) -> String {
+pub(super) fn file_name_str(path: &Path) -> String {
     path.file_name()
         .unwrap_or_default()
         .to_string_lossy()

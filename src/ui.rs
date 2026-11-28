@@ -2,8 +2,8 @@
 //! rows, spinners, badges, and JSON output.
 
 use std::io::{IsTerminal, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -204,11 +204,7 @@ where
 /// through here; summary lines that hardcoded the plural used to print
 /// `Resolved 1 sources`.
 pub(crate) fn pluralize(n: usize, one: &'static str, many: &'static str) -> &'static str {
-    if n == 1 {
-        one
-    } else {
-        many
-    }
+    if n == 1 { one } else { many }
 }
 
 /// Strip the URL scheme + leading `www.` so source labels read like
@@ -489,13 +485,13 @@ pub(crate) fn print_doctor_head(version: &str, healthy: bool, plain: bool) {
 
 /// Replace `$HOME` prefix in `path` with `~`. Anything else returns unchanged.
 pub(crate) fn relativize_home(path: &str) -> String {
-    if let Ok(home) = std::env::var("HOME") {
-        if let Some(stripped) = path.strip_prefix(&home) {
-            if stripped.is_empty() {
-                return "~".to_string();
-            }
-            return format!("~{stripped}");
+    if let Ok(home) = std::env::var("HOME")
+        && let Some(stripped) = path.strip_prefix(&home)
+    {
+        if stripped.is_empty() {
+            return "~".to_string();
         }
+        return format!("~{stripped}");
     }
     path.to_string()
 }

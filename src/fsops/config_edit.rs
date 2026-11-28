@@ -6,7 +6,7 @@
 //! item's line-range, or a named entry's lines within one (pruning the item
 //! when its last name goes). Everything else in the file survives byte-for-byte.
 
-use crate::error::{err, Result};
+use crate::error::{Result, err};
 
 /// The top-level list a source entry lives under.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,10 +139,10 @@ pub(crate) fn insert_item(text: &str, section: Section, item: &SourceItem) -> Re
             splice(&mut lines, insert_at, block);
         }
         None => {
-            if let Some(last) = lines.last() {
-                if !last.trim().is_empty() {
-                    lines.push(String::new());
-                }
+            if let Some(last) = lines.last()
+                && !last.trim().is_empty()
+            {
+                lines.push(String::new());
             }
             lines.push(format!("{key}:"));
             for l in render_item(item, 2, section) {
@@ -245,11 +245,11 @@ pub(crate) fn remove_names(
     let mut field = None;
     #[allow(clippy::needless_range_loop)]
     for i in istart..iend {
-        if let Some((k, v)) = field_kv(&lines[i]) {
-            if k == key {
-                field = Some((i, v, indent_of(&lines[i])));
-                break;
-            }
+        if let Some((k, v)) = field_kv(&lines[i])
+            && k == key
+        {
+            field = Some((i, v, indent_of(&lines[i])));
+            break;
         }
     }
     let Some((fidx, fval, findent)) = field else {
@@ -441,10 +441,9 @@ fn parse_items(lines: &[String], sec_start: usize, sec_end: usize) -> Vec<Parsed
     let dashes: Vec<usize> = (sec_start..sec_end)
         .filter(|&i| is_dash(&lines[i]))
         .collect();
-    if dashes.is_empty() {
+    let Some(item_indent) = dashes.iter().map(|&i| indent_of(&lines[i])).min() else {
         return Vec::new();
-    }
-    let item_indent = dashes.iter().map(|&i| indent_of(&lines[i])).min().unwrap();
+    };
     let starts: Vec<usize> = dashes
         .into_iter()
         .filter(|&i| indent_of(&lines[i]) == item_indent)
