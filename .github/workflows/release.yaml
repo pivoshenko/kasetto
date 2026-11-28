@@ -93,6 +93,9 @@ jobs:
     needs: tag
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     strategy:
       matrix:
         include:
