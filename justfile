@@ -10,7 +10,7 @@ audit-site:
     cd site && pnpm audit
 
 audit-workflows:
-    zizmor .github/workflows
+    zizmor .
 
 benchmark-sync:
     ./scripts/bench-sync.sh
