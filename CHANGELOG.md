@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.13.3] - 2026-11-28
+
+### CI/CD
+
+- Run release build steps under bash on every runner
+
 ## [3.13.2] - 2026-11-28
 
 ### Bug fixes
@@ -33,6 +39,10 @@ All notable changes to this project will be documented in this file.
 ### Testing
 
 - **site**: Add vitest suite
+
+### Release
+
+- V3.13.2
 
 ## [3.13.1] - 2026-11-20
 
