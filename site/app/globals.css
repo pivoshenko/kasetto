@@ -1,3 +1,8 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme {
+  --font-mono: var(--font-jetbrains-mono), Menlo, Consolas, monospace;
+  --font-sans: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+}

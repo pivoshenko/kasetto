@@ -32,6 +32,8 @@ export default defineConfig({
   mdxOptions: {
     remarkPlugins: [remarkMermaid],
     rehypeCodeOptions: {
+      // Shiki has no grammar for some fence tags the docs use, such as `pwsh-session`
+      fallbackLanguage: "plaintext",
       // The site is dark only, so both slots take the same theme
       themes: {
         light: cassetteTheme,

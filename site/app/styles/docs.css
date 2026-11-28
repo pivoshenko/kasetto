@@ -4,10 +4,10 @@
 
 /* == Layout == */
 @media (min-width: 768px) {
-  /* Fumadocs zeroes the nav height at md+ because its own bar is hidden there, but the site TopNav
-     still sits above, so the sticky sidebar and TOC must clear it */
+  /* Fumadocs hides its own header at md+ and offsets the sticky sidebar and TOC by the banner row
+     only, but the site TopNav still sits above, so that row must clear it */
   #nd-docs-layout {
-    --fd-nav-height: var(--top-nav-h);
+    --fd-banner-height: var(--top-nav-h);
   }
 }
 
@@ -43,26 +43,48 @@
 }
 
 /* == Sidebar == */
+/* #nd-sidebar is the desktop sidebar and #nd-sidebar-mobile the drawer, so rules for both name both */
 #nd-sidebar {
   background: var(--bg);
 }
 
-@media (min-width: 768px) {
-  /* The TopNav already carries the brand and the external links at this width */
-  #nd-sidebar div[class~="max-md:hidden"]:has(> a[href="/"]) {
-    display: none;
-  }
+/* The TopNav already carries the brand and the external links wherever the desktop sidebar shows */
+#nd-sidebar div:has(> a[href="/"]),
+#nd-sidebar a[href^="https://"] {
+  display: none;
 }
 
-@media (max-width: 767px) {
-  #nd-sidebar {
-    background: color-mix(in srgb, var(--bg) 96%, transparent);
-  }
+/* The page tree brings its own top padding, which already gives the search box the gap it had */
+#nd-sidebar div:has(> [data-search-full]) {
+  padding-bottom: 0;
+}
 
-  #nd-sidebar div[class~="md:hidden"][class~="mb-4"] {
-    padding-bottom: var(--space-3);
-    border-bottom: 1px solid var(--border);
-  }
+/* The first section heading sits under the hidden links, so its first:mt-0 no longer matches */
+#nd-sidebar a[href^="https://"] + p {
+  margin-top: 0;
+}
+
+/* Section headings, at the weight and spacing the sidebar had before fumadocs 16 */
+:is(#nd-sidebar, #nd-sidebar-mobile) p {
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+#nd-sidebar-mobile {
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+}
+
+/* A rule between the drawer's external links and the page tree */
+#nd-sidebar-mobile a[href^="https://"][class~="mb-4"] {
+  margin-bottom: calc(var(--space-3) + 1px + var(--space-4));
+}
+
+#nd-sidebar-mobile a[href^="https://"][class~="mb-4"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(-1 * var(--space-3) - 1px);
+  border-bottom: 1px solid var(--border);
 }
 
 #nd-sidebar [data-search-full] {
@@ -97,7 +119,7 @@
   color: var(--fg-muted);
 }
 
-#nd-sidebar a[data-active] {
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active] {
   padding: 6px 10px;
   border-radius: var(--radius-md);
   font-size: 14px;
@@ -105,23 +127,23 @@
   color: var(--fg-muted);
 }
 
-#nd-sidebar a[data-active] + a[data-active] {
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active] + a[data-active] {
   margin-top: 1px;
 }
 
-#nd-sidebar a[data-active="false"]:hover {
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="false"]:hover {
   color: var(--fg);
   background: var(--bg-raise);
 }
 
-#nd-sidebar a[data-active="true"] {
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   font-weight: 500;
 }
 
 @media (max-width: 767px) {
-  #nd-sidebar a[data-active] {
+  :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active] {
     padding: 9px 12px;
     font-size: var(--fs-md);
   }

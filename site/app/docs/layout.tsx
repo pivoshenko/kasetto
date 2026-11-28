@@ -32,7 +32,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         { text: "GitHub", url: REPO_URL, external: true, icon: <FaGithub /> },
       ]}
       sidebar={{ collapsible: false }}
-      disableThemeSwitch
+      themeSwitch={{ enabled: false }}
     >
       {children}
     </DocsLayout>

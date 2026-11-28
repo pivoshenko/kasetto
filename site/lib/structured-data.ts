@@ -60,8 +60,8 @@ export function breadcrumbJsonLd(page: Page) {
   };
 }
 
-export function faqJsonLd(page: Page) {
-  const entries = getPageBody(page)
+export async function faqJsonLd(page: Page) {
+  const entries = (await getPageBody(page))
     .split(/^## /m)
     .slice(1)
     .map((section) => {

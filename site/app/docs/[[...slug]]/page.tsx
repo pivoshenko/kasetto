@@ -1,4 +1,4 @@
-import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page";
+import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/app/components/copy-button";
@@ -21,17 +21,18 @@ export default async function Page(props: { params: Promise<{ slug?: string[] }>
   if (!page) notFound();
 
   const MDX = page.data.body;
-  const faq = page.url === "/docs/faq" ? faqJsonLd(page) : null;
+  const faq = page.url === "/docs/faq" ? await faqJsonLd(page) : null;
+  const markdown = await getPageMarkdown(page);
 
   return (
-    <DocsPage toc={page.data.toc} full={page.data.full} article={{ className: "max-w-[1120px]" }}>
+    <DocsPage toc={page.data.toc} full={page.data.full} className="max-w-[1120px]">
       <JsonLd data={breadcrumbJsonLd(page)} />
       {faq && <JsonLd data={faq} />}
       <header className="docs-page-header">
         <DocsTitle className="docs-page-title">{page.data.title}</DocsTitle>
         <DocsDescription className="docs-page-description">{page.data.description}</DocsDescription>
         <div className="docs-page-actions">
-          <CopyButton text={getPageMarkdown(page)} label="Copy page" />
+          <CopyButton text={markdown} label="Copy page" />
           <a className="action-link" href={`${page.url}.md`}>
             View as Markdown
           </a>

@@ -6,7 +6,7 @@ export async function GET(_req: Request, props: { params: Promise<{ slug?: strin
   const page = source.getPage(params.slug);
   if (!page) return new Response("Not Found", { status: 404 });
 
-  return new Response(getPageMarkdown(page), {
+  return new Response(await getPageMarkdown(page), {
     headers: { "Content-Type": "text/markdown; charset=utf-8" },
   });
 }

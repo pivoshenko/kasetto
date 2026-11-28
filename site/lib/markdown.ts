@@ -7,8 +7,8 @@ const FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
 const LEADING_MDX_IMPORTS = /^(import .+\n)+/;
 
 /** A docs page's Markdown body, with frontmatter and leading MDX imports removed. */
-export function getPageBody(page: Page): string {
-  return page.data.content
+export async function getPageBody(page: Page): Promise<string> {
+  return (await page.data.getText("raw"))
     .replace(FRONTMATTER, "")
     .trimStart()
     .replace(LEADING_MDX_IMPORTS, "")
@@ -16,8 +16,8 @@ export function getPageBody(page: Page): string {
 }
 
 /** Raw MDX source for a docs page, as plain Markdown with frontmatter swapped for a heading. */
-export function getPageMarkdown(page: Page): string {
-  const body = getPageBody(page);
+export async function getPageMarkdown(page: Page): Promise<string> {
+  const body = await getPageBody(page);
   const heading = page.data.description
     ? `# ${page.data.title}\n\n${page.data.description}`
     : `# ${page.data.title}`;

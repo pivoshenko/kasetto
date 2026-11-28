@@ -1,72 +1,84 @@
 /* == Reset == */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+/* In the base layer, like Tailwind 3 left it: an unlayered reset would outrank every layered
+   Tailwind 4 utility fumadocs styles with, and strip its spacing, colors and borders */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-html {
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  html {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-/* html paints the page colour, and body stays clear (fumadocs would paint it) so the grid below can
+  /* html paints the page colour, and body stays clear (fumadocs would paint it) so the grid below can
    sit between the two */
-body {
-  background-color: transparent;
-  min-height: 100vh;
-}
+  body {
+    background-color: transparent;
+    min-height: 100vh;
+  }
 
-/* A surveyor's grid under every page, at the old site's 96px pitch and near-invisible ink, fixed so
+  /* A surveyor's grid under every page, at the old site's 96px pitch and near-invisible ink, fixed so
    it stays put while the content scrolls over it */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--fg) 3.5%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--fg) 3.5%, transparent) 1px, transparent 1px);
-  background-size: 96px 96px;
-  background-position: -1px -1px;
-}
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--fg) 3.5%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--fg) 3.5%, transparent) 1px,
+        transparent 1px
+      );
+    background-size: 96px 96px;
+    background-position: -1px -1px;
+  }
 
-/* The docs are for reading, so they drop the grid */
-body:has(#nd-docs-layout)::before {
-  display: none;
-}
+  /* The docs are for reading, so they drop the grid */
+  body:has(#nd-docs-layout)::before {
+    display: none;
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 
-button {
-  cursor: pointer;
-  background: none;
-  border: none;
-  color: inherit;
-  font: inherit;
-}
+  button {
+    cursor: pointer;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+  }
 
-code,
-kbd,
-pre,
-samp {
-  font-family: var(--font-mono);
-}
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+  }
 
-::selection {
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
-  color: var(--fg);
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+    color: var(--fg);
+  }
 }
 
 /* == Display Type == */
