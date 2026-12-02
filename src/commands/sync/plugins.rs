@@ -233,6 +233,7 @@ fn sync_with(
                 plugins: ids.into_iter().map(|id| (id, None)).collect(),
                 codex: codex_source,
                 codex_skip: HashSet::new(),
+                codex_refused: HashSet::new(),
             });
             continue;
         }
@@ -262,6 +263,7 @@ fn sync_with(
 
         let codex_on = codex_source.is_some();
         let mut codex_skip = HashSet::new();
+        let mut codex_refused = HashSet::new();
         let selected: Vec<&crate::plugins::MarketplacePlugin> = match &src.plugins {
             PluginsField::Wildcard(s) if s == "*" => {
                 let unsupported: Vec<&str> = marketplace
@@ -300,18 +302,10 @@ fn sync_with(
                 let mut out = Vec::new();
                 for name in names {
                     match marketplace.plugins.iter().find(|p| &p.name == name) {
+                        // Still enabled for the settings targets; only Codex is broken
                         Some(p) if codex_on && !p.codex_supported() => {
-                            desired_ids.insert(plugin_asset_id(&src.source, name));
-                            broken(
-                                summary,
-                                actions,
-                                &src.source,
-                                &format!("plugin:{name}"),
-                                format!(
-                                    "plugin `{name}` in marketplace `{}` has a source Codex cannot load (only local, url, git-subdir and npm)",
-                                    marketplace.name
-                                ),
-                            );
+                            codex_refused.insert(plugin_id(name, &marketplace.name));
+                            out.push(p);
                         }
                         Some(p) => out.push(p),
                         None => {
@@ -389,6 +383,7 @@ fn sync_with(
             plugins,
             codex: codex_source,
             codex_skip,
+            codex_refused,
         });
     }
 
@@ -420,6 +415,9 @@ struct Plan {
     codex: Option<CodexSource>,
     /// Plugin ids Codex cannot load, skipped for Codex only.
     codex_skip: HashSet<String>,
+    /// Plugin ids named in the config that Codex cannot load: broken for Codex,
+    /// still enabled in the settings targets.
+    codex_refused: HashSet<String>,
 }
 
 /// What a plugin needs from Codex this run.
@@ -584,6 +582,7 @@ fn apply_plan(
     let mut writes: Vec<PluginWrite<'_>> = Vec::new();
     let mut rows: Vec<(&String, &'static str)> = Vec::new();
     let mut locked_skipped: Vec<&str> = Vec::new();
+    let mut refused: HashSet<&String> = HashSet::new();
     'plugins: for (id, hash) in &plan.plugins {
         let asset_id = plugin_asset_id(&plan.source, plugin_of(id));
         let existing = lock.assets.get(&asset_id).filter(|a| a.kind == PLUGIN);
@@ -635,6 +634,23 @@ fn apply_plan(
             None if codex.config.is_some() => CodexStep::Skipped,
             None => CodexStep::Off,
             Some(_) if plan.codex_skip.contains(id) => CodexStep::Skipped,
+            Some(_) if plan.codex_refused.contains(id) => {
+                if codex.usable() {
+                    broken(
+                        summary,
+                        actions,
+                        &plan.source,
+                        &format!("plugin:{id}"),
+                        format!(
+                            "plugin `{}` in marketplace `{}` has a source Codex cannot load (only local, url, git-subdir and npm)",
+                            plugin_of(id),
+                            plan.marketplace
+                        ),
+                    );
+                    refused.insert(id);
+                }
+                CodexStep::Skipped
+            }
             Some(c) => match plugin_state(c, id) {
                 Err(e) => {
                     broken(
@@ -727,7 +743,7 @@ fn apply_plan(
 
     let changed = rows.iter().any(|(_, s)| *s != "unchanged");
     if ctx.dry_run || !changed {
-        return push_rows(ctx, summary, actions, plan, &rows, &HashSet::new());
+        return push_rows(ctx, summary, actions, plan, &rows, &refused);
     }
 
     // An upstream rename leaves keys under names this plan no longer writes.
@@ -844,7 +860,8 @@ fn apply_plan(
             }
         }
     }
-    push_rows(ctx, summary, actions, plan, &rows, &codex_failed)?;
+    let no_row: HashSet<&String> = codex_failed.union(&refused).copied().collect();
+    push_rows(ctx, summary, actions, plan, &rows, &no_row)?;
 
     for w in &writes {
         let mut paths: Vec<&Path> = w.settings.iter().map(|t| t.path()).collect();
@@ -923,8 +940,8 @@ fn apply_plan(
     Ok(())
 }
 
-/// Report one row per plugin. A plugin whose Codex step failed already has its
-/// broken row.
+/// Report one row per plugin. A plugin whose Codex step failed or was refused
+/// already has its broken row.
 fn push_rows(
     ctx: &SyncContext<'_>,
     summary: &mut Summary,
@@ -2622,6 +2639,34 @@ mod tests {
     }
 
     #[test]
+    fn codex_named_github_entry_stays_enabled_for_claude() {
+        let src = market_with_github_entry("kasetto-codex-named-claude");
+        let project = temp_dir("kasetto-codex-named-claude-proj");
+        let codex = FakeCodex::new(&project);
+        let cfg = codex_cfg(vec![spec(&src, names(&["remote"]))]);
+        let mut lock = LockFile::default();
+
+        let o = run_codex(
+            &cfg,
+            &project,
+            &mut lock,
+            &claude_and_codex(&project, &codex),
+            &codex,
+            false,
+            false,
+        );
+        assert_eq!((o.summary.installed, o.summary.broken), (0, 1));
+        assert_eq!(o.actions.len(), 1);
+        assert!(codex.calls().is_empty());
+        assert_eq!(
+            settings(&project.join(".claude/settings.json"))["enabledPlugins"]["remote@cursor-plugins"],
+            true
+        );
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
     fn codex_git_sub_dir_source_is_skipped_with_a_warning() {
         let project = temp_dir("kasetto-codex-subdir-proj");
         let codex = FakeCodex::new(&project);
@@ -2885,6 +2930,7 @@ mod tests {
             plugins: vec![("pstack@cursor-plugins".into(), Some("h2".into()))],
             codex: marketplace_args(&cfg.plugins[0], &project).unwrap(),
             codex_skip: HashSet::new(),
+            codex_refused: HashSet::new(),
         };
         let mut leg = CodexLeg {
             config: Some(codex.config()),
