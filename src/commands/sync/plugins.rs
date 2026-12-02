@@ -290,14 +290,14 @@ fn apply_plan(
     // still saves what the other legs installed
     let mut declared: Vec<Option<String>> = Vec::with_capacity(targets.len());
     for t in targets {
-        match declared_source_hash(&t.path, &plan.marketplace) {
+        match declared_source_hash(t.path(), &plan.marketplace) {
             Ok(h) => declared.push(h),
             Err(e) => {
                 broken_all(
                     summary,
                     actions,
                     plan,
-                    format!("cannot read {}: {e}", rel(&t.path)),
+                    format!("cannot read {}: {e}", rel(t.path())),
                 );
                 return Ok(());
             }
@@ -320,7 +320,7 @@ fn apply_plan(
                     && (a.source == plan.source
                         || !ctx.cfg.plugins.iter().any(|p| p.source == a.source))
                     && &a.hash == h
-                    && dests_of(a, &ctx.scope_root).contains(&t.path)
+                    && dests_of(a, &ctx.scope_root).iter().any(|p| p == t.path())
             })
         });
         match declared {
@@ -335,7 +335,7 @@ fn apply_plan(
                     format!(
                         "marketplace `{}` is already declared in {} with a different source; Kasetto does not overwrite it",
                         plan.marketplace,
-                        rel(&t.path)
+                        rel(t.path())
                     ),
                 );
                 return Ok(());
@@ -358,18 +358,18 @@ fn apply_plan(
             .unwrap_or_default();
         let mut write_to = Vec::new();
         for t in targets {
-            match plugin_value(&t.path, id) {
+            match plugin_value(t.path(), id) {
                 Err(e) => {
                     broken(
                         summary,
                         actions,
                         &plan.source,
                         &format!("plugin:{id}"),
-                        format!("cannot read {}: {e}", rel(&t.path)),
+                        format!("cannot read {}: {e}", rel(t.path())),
                     );
                     continue 'plugins;
                 }
-                Ok(Some(v)) if !owned_paths.contains(&t.path) => {
+                Ok(Some(v)) if !owned_paths.iter().any(|p| p == t.path()) => {
                     if v != serde_json::Value::Bool(true) {
                         broken(
                             summary,
@@ -378,7 +378,7 @@ fn apply_plan(
                             &format!("plugin:{id}"),
                             format!(
                                 "`{id}` is turned off by hand in {}; Kasetto does not override it",
-                                rel(&t.path)
+                                rel(t.path())
                             ),
                         );
                         continue 'plugins;
@@ -388,9 +388,9 @@ fn apply_plan(
             }
         }
 
-        let settings_ok = targets.iter().all(|t| plugin_enabled(&t.path, id))
+        let settings_ok = targets.iter().all(|t| plugin_enabled(t.path(), id))
             && declare_in.iter().all(|t| {
-                declared_source_hash(&t.path, &plan.marketplace)
+                declared_source_hash(t.path(), &plan.marketplace)
                     .ok()
                     .flatten()
                     .as_deref()
@@ -481,17 +481,17 @@ fn apply_plan(
     }
 
     for t in targets {
-        let declare = declare_in.iter().any(|d| d.path == t.path);
+        let declare = declare_in.iter().any(|d| d.path() == t.path());
         let ids: Vec<String> = writes
             .iter()
-            .filter(|(_, _, to)| to.iter().any(|w| w.path == t.path))
+            .filter(|(_, _, to)| to.iter().any(|w| w.path() == t.path()))
             .map(|(id, _, _)| (*id).clone())
             .collect();
         if !declare && ids.is_empty() {
             continue;
         }
         if let Err(e) = write_plugins(
-            &t.path,
+            t.path(),
             &plan.marketplace,
             &plan.source_value,
             declare,
@@ -501,7 +501,7 @@ fn apply_plan(
                 summary,
                 actions,
                 plan,
-                format!("cannot edit {}: {e}", rel(&t.path)),
+                format!("cannot edit {}: {e}", rel(t.path())),
             );
             return Ok(());
         }
@@ -509,7 +509,7 @@ fn apply_plan(
 
     let dests = |ts: &[&PluginTarget]| {
         ts.iter()
-            .map(|t| rel(&t.path))
+            .map(|t| rel(t.path()))
             .collect::<Vec<_>>()
             .join(",")
     };

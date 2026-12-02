@@ -573,7 +573,7 @@ fn hand_added_marketplaces(
             continue;
         };
         for t in targets {
-            let Ok(Some(declared)) = declared_source_hash(&t.path, &name) else {
+            let Ok(Some(declared)) = declared_source_hash(t.path(), &name) else {
                 continue;
             };
             // This source's entry counts, and so does one a source no longer configured
@@ -585,12 +585,12 @@ fn hand_added_marketplaces(
                     && a.hash == declared
                     && a.destination
                         .split(',')
-                        .any(|d| !d.is_empty() && resolve_dest(d, root) == t.path)
+                        .any(|d| !d.is_empty() && resolve_dest(d, root) == t.path())
             });
             if declared != want && !ours {
                 out.push(format!(
                     "marketplace `{name}` in {} was added by hand with a different source; Kasetto leaves it alone",
-                    relativize_home(&t.path.to_string_lossy())
+                    relativize_home(&t.path().to_string_lossy())
                 ));
             }
         }
@@ -1270,12 +1270,12 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             let body = serde_json::json!({"extraKnownMarketplaces": {"acme": {"source": src}}});
             fs::write(&path, body.to_string()).unwrap();
-            PluginTarget { path }
+            PluginTarget::Settings { path }
         };
         let hand = declare("hand/settings.json", &foreign);
         let same = declare("same/settings.json", &ours);
         let owned = declare("owned/settings.json", &old_ours);
-        let missing = PluginTarget {
+        let missing = PluginTarget::Settings {
             path: root.join("missing/settings.json"),
         };
         let targets = [hand, same, owned, missing];

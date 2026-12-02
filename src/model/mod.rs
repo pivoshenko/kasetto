@@ -5,7 +5,7 @@ mod config;
 pub(crate) mod extend;
 mod types;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub(crate) use agent::{
     Agent, AgentField, agent_global_targets, agent_project_targets, all_agent_global_targets,
@@ -126,13 +126,22 @@ pub(crate) struct AgentTarget {
     pub format: AgentFormat,
 }
 
-/// Settings file a tool reads plugin marketplaces (`extraKnownMarketplaces`) and
-/// enabled plugins (`enabledPlugins`) from. Only Claude Code and Copilot CLI share
-/// that shape and fetch the plugin themselves; every other plugin system needs a
-/// pre-placed clone or its own CLI to install one.
+/// Where a tool's plugins are declared.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PluginTarget {
-    pub path: PathBuf,
+pub(crate) enum PluginTarget {
+    /// Settings file a tool reads plugin marketplaces (`extraKnownMarketplaces`)
+    /// and enabled plugins (`enabledPlugins`) from. Claude Code and Copilot CLI
+    /// share that shape and fetch the plugin themselves.
+    Settings { path: PathBuf },
+}
+
+impl PluginTarget {
+    /// The file this target edits, which is also what the lock records.
+    pub(crate) fn path(&self) -> &Path {
+        match self {
+            PluginTarget::Settings { path } => path,
+        }
+    }
 }
 
 /// On-disk shape Kasetto emits for an instruction on a given agent.

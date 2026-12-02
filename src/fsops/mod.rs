@@ -299,7 +299,7 @@ pub(crate) fn resolve_plugin_targets(
             Some(home) => a.plugins_global_target(home),
         };
         if let Some(t) = target
-            && seen.insert(t.path.clone())
+            && seen.insert(t.path().to_path_buf())
         {
             out.push(t);
         }
