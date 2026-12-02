@@ -183,16 +183,7 @@ fn sync_with(
         };
 
         let update_active = update_active_for_source(ctx, &src.source, &desired_names);
-        // A plugin Codex has never installed needs its marketplace entry, to tell
-        // whether Codex can load it at all
-        let codex_fetch = !ctx.locked
-            && codex_source.is_some()
-            && codex
-                .config
-                .as_ref()
-                .is_some_and(|c| codex_pending(src, &desired_names, lock, c, &ctx.scope_root))
-            && codex.usable();
-        let fetch = update_active || needs_fetch(src, &desired_names, lock) || codex_fetch;
+        let fetch = update_active || needs_fetch(src, &desired_names, lock);
         let fetch = match plan_materialize(ctx, &src.source, fetch) {
             Ok(fetch) => fetch,
             Err(msg) => {
@@ -232,8 +223,7 @@ fn sync_with(
                 revision: String::new(),
                 plugins: ids.into_iter().map(|id| (id, None)).collect(),
                 codex: codex_source,
-                codex_skip: HashSet::new(),
-                codex_refused: HashSet::new(),
+                wildcard: matches!(src.plugins, PluginsField::Wildcard(_)),
             });
             continue;
         }
@@ -261,32 +251,8 @@ fn sync_with(
             }
         };
 
-        let codex_on = codex_source.is_some();
-        let mut codex_skip = HashSet::new();
-        let mut codex_refused = HashSet::new();
         let selected: Vec<&crate::plugins::MarketplacePlugin> = match &src.plugins {
-            PluginsField::Wildcard(s) if s == "*" => {
-                let unsupported: Vec<&str> = marketplace
-                    .plugins
-                    .iter()
-                    .filter(|p| codex_on && !p.codex_supported())
-                    .map(|p| p.name.as_str())
-                    .collect();
-                if !unsupported.is_empty() {
-                    codex.warn(format!(
-                        "`{}`: Codex cannot load {} (only local, url, git-subdir and npm plugin sources), so {} skipped for Codex",
-                        src.source,
-                        unsupported.join(", "),
-                        if unsupported.len() == 1 { "it is" } else { "they are" }
-                    ));
-                    codex_skip.extend(
-                        unsupported
-                            .iter()
-                            .map(|name| plugin_id(name, &marketplace.name)),
-                    );
-                }
-                marketplace.plugins.iter().collect()
-            }
+            PluginsField::Wildcard(s) if s == "*" => marketplace.plugins.iter().collect(),
             PluginsField::Wildcard(s) => {
                 protect(&mut desired_ids);
                 broken(
@@ -302,11 +268,6 @@ fn sync_with(
                 let mut out = Vec::new();
                 for name in names {
                     match marketplace.plugins.iter().find(|p| &p.name == name) {
-                        // Still enabled for the settings targets; only Codex is broken
-                        Some(p) if codex_on && !p.codex_supported() => {
-                            codex_refused.insert(plugin_id(name, &marketplace.name));
-                            out.push(p);
-                        }
                         Some(p) => out.push(p),
                         None => {
                             desired_ids.insert(plugin_asset_id(&src.source, name));
@@ -382,8 +343,7 @@ fn sync_with(
             revision: materialized.source_revision,
             plugins,
             codex: codex_source,
-            codex_skip,
-            codex_refused,
+            wildcard: matches!(src.plugins, PluginsField::Wildcard(_)),
         });
     }
 
@@ -413,11 +373,9 @@ struct Plan {
     /// How Codex adds this marketplace; `None` when Codex is not a target or
     /// cannot read this source.
     codex: Option<CodexSource>,
-    /// Plugin ids Codex cannot load, skipped for Codex only.
-    codex_skip: HashSet<String>,
-    /// Plugin ids named in the config that Codex cannot load: broken for Codex,
-    /// still enabled in the settings targets.
-    codex_refused: HashSet<String>,
+    /// The plugins came from `plugins: "*"`, so one Codex cannot load is skipped
+    /// for Codex with a warning; a plugin named in the config is broken instead.
+    wildcard: bool,
 }
 
 /// What a plugin needs from Codex this run.
@@ -444,6 +402,67 @@ struct PluginWrite<'p> {
     codex_owned: bool,
     /// New upstream content since the lock, or a plugin new to the lock.
     hash_changed: bool,
+    existed: bool,
+    /// The settings targets, content hash and lock name all match the lock.
+    settings_current: bool,
+}
+
+impl PluginWrite<'_> {
+    fn status(&self, dry_run: bool) -> &'static str {
+        let current = self.settings_current && self.codex != CodexStep::Install;
+        match (self.existed, current, dry_run) {
+            (true, true, _) => "unchanged",
+            (true, false, false) => "updated",
+            (true, false, true) => "would_update",
+            (false, _, false) => "installed",
+            (false, _, true) => "would_install",
+        }
+    }
+}
+
+/// Handle a plugin Codex's copy of the marketplace cannot load. A wildcard entry
+/// is collected for the source's warning; one named in the config is broken for
+/// Codex while `codex` is on PATH, and stays enabled in the settings targets.
+/// Returns whether it was reported broken.
+fn codex_cannot_load<'p>(
+    summary: &mut Summary,
+    actions: &mut Vec<Action>,
+    plan: &Plan,
+    id: &'p str,
+    skipped: &mut Vec<&'p str>,
+    codex: &mut CodexLeg<'_>,
+) -> bool {
+    if plan.wildcard {
+        skipped.push(plugin_of(id));
+        return false;
+    }
+    if !codex.usable() {
+        return false;
+    }
+    broken(
+        summary,
+        actions,
+        &plan.source,
+        &format!("plugin:{id}"),
+        format!(
+            "plugin `{}` in marketplace `{}` has a source Codex cannot load (only local, url, git-subdir and npm)",
+            plugin_of(id),
+            plan.marketplace
+        ),
+    );
+    true
+}
+
+fn warn_codex_skipped(codex: &mut CodexLeg<'_>, plan: &Plan, skipped: &[&str]) {
+    if skipped.is_empty() {
+        return;
+    }
+    codex.warn(format!(
+        "`{}`: Codex cannot load {} (only local, url, git-subdir and npm plugin sources), so {} skipped for Codex",
+        plan.source,
+        skipped.join(", "),
+        if skipped.len() == 1 { "it is" } else { "they are" }
+    ));
 }
 
 /// The `codex-marketplace` entry Kasetto recorded for a source, while Codex's
@@ -517,11 +536,19 @@ fn apply_plan(
         }
     }
     // An installed plugin whose marketplace Codex no longer has (removed by hand,
-    // or by a re-point whose add then failed) is reinstalled, which re-adds it
-    let (owned_mp, marketplace_added) = match &codex_config {
-        Some(c) => match owned_codex_marketplace(lock, plan, c)
-            .and_then(|m| Ok((m, codex::marketplace_table(c, &plan.marketplace)?.is_some())))
-        {
+    // or by a re-point whose add then failed) is reinstalled, which re-adds it.
+    // What Codex cannot load is read from its own copy of the marketplace, with
+    // no `codex` call; a copy about to be re-pointed is read after the re-add
+    let (owned_mp, marketplace_added, unloadable) = match &codex_config {
+        Some(c) => match owned_codex_marketplace(lock, plan, c).and_then(|m| {
+            let added = codex::marketplace_table(c, &plan.marketplace)?.is_some();
+            let unloadable = if m.as_ref().is_some_and(|m| m.repoint) {
+                HashSet::new()
+            } else {
+                codex::unloadable_plugins(c, &plan.marketplace)?
+            };
+            Ok((m, added, unloadable))
+        }) {
             Ok(m) => m,
             Err(e) => {
                 broken_all(
@@ -533,7 +560,7 @@ fn apply_plan(
                 return Ok(());
             }
         },
-        None => (None, true),
+        None => (None, true, HashSet::new()),
     };
 
     // Decide per settings file whether Kasetto declares the marketplace there.
@@ -580,8 +607,8 @@ fn apply_plan(
     // a `true` is used as is, and a `false` is never flipped. Codex gets the same
     // treatment for a plugin the user installed or turned off there
     let mut writes: Vec<PluginWrite<'_>> = Vec::new();
-    let mut rows: Vec<(&String, &'static str)> = Vec::new();
     let mut locked_skipped: Vec<&str> = Vec::new();
+    let mut codex_skipped: Vec<&str> = Vec::new();
     let mut refused: HashSet<&String> = HashSet::new();
     'plugins: for (id, hash) in &plan.plugins {
         let asset_id = plugin_asset_id(&plan.source, plugin_of(id));
@@ -626,6 +653,8 @@ fn apply_plan(
             Some(h) => existing.is_some_and(|a| &a.hash == h),
             None => true,
         };
+        let hash_changed = matches!(hash, Some(h) if existing.is_none_or(|a| &a.hash != h));
+        let locked_hash_moved = matches!(hash, Some(h) if existing.is_some_and(|a| &a.hash != h));
         let codex_owned = codex
             .config
             .as_ref()
@@ -633,24 +662,6 @@ fn apply_plan(
         let codex_step = match &codex_config {
             None if codex.config.is_some() => CodexStep::Skipped,
             None => CodexStep::Off,
-            Some(_) if plan.codex_skip.contains(id) => CodexStep::Skipped,
-            Some(_) if plan.codex_refused.contains(id) => {
-                if codex.usable() {
-                    broken(
-                        summary,
-                        actions,
-                        &plan.source,
-                        &format!("plugin:{id}"),
-                        format!(
-                            "plugin `{}` in marketplace `{}` has a source Codex cannot load (only local, url, git-subdir and npm)",
-                            plugin_of(id),
-                            plan.marketplace
-                        ),
-                    );
-                    refused.insert(id);
-                }
-                CodexStep::Skipped
-            }
             Some(c) => match plugin_state(c, id) {
                 Err(e) => {
                     broken(
@@ -690,6 +701,16 @@ fn apply_plan(
                         // `marketplace add` and `plugin add` can reach the network
                         locked_skipped.push(plugin_of(id));
                         CodexStep::Skipped
+                    } else if !locked_hash_moved && unloadable.contains(plugin_of(id)) {
+                        // New content for a locked plugin goes through the install
+                        // instead, so the copy is read again after `marketplace add`,
+                        // and after `marketplace upgrade` for a git marketplace
+                        // Kasetto added
+                        if codex_cannot_load(summary, actions, plan, id, &mut codex_skipped, codex)
+                        {
+                            refused.insert(id);
+                        }
+                        CodexStep::Skipped
                     } else if codex.usable() {
                         CodexStep::Install
                     } else {
@@ -712,27 +733,18 @@ fn apply_plan(
                     == Some(new_hash.as_str())
             });
         let name_ok = existing.is_some_and(|a| &a.name == id);
-        let status = match (
-            existing.is_some(),
-            settings_ok && hash_ok && name_ok && codex_step != CodexStep::Install,
-            ctx.dry_run,
-        ) {
-            (true, true, _) => "unchanged",
-            (true, false, false) => "updated",
-            (true, false, true) => "would_update",
-            (false, _, false) => "installed",
-            (false, _, true) => "would_install",
-        };
-        rows.push((id, status));
         writes.push(PluginWrite {
             id,
             hash,
             settings: write_to,
             codex: codex_step,
             codex_owned,
-            hash_changed: matches!(hash, Some(h) if existing.is_none_or(|a| &a.hash != h)),
+            hash_changed,
+            existed: existing.is_some(),
+            settings_current: settings_ok && hash_ok && name_ok,
         });
     }
+    warn_codex_skipped(codex, plan, &codex_skipped);
     if !locked_skipped.is_empty() {
         codex.warn(format!(
             "`{}`: --locked skips Codex installs, which can need the network ({})",
@@ -741,9 +753,9 @@ fn apply_plan(
         ));
     }
 
-    let changed = rows.iter().any(|(_, s)| *s != "unchanged");
+    let changed = writes.iter().any(|w| w.status(ctx.dry_run) != "unchanged");
     if ctx.dry_run || !changed {
-        return push_rows(ctx, summary, actions, plan, &rows, &refused);
+        return push_rows(ctx, summary, actions, plan, &writes, &refused);
     }
 
     // An upstream rename leaves keys under names this plan no longer writes.
@@ -817,51 +829,72 @@ fn apply_plan(
         }
     }
 
-    // Codex: point its marketplace at the configured source, then install
+    // Codex: point its marketplace at the configured source, then install what
+    // its copy of the marketplace can load
     let mut codex_done: HashSet<&String> = HashSet::new();
     let mut codex_failed: HashSet<&String> = HashSet::new();
-    let install: Vec<&PluginWrite<'_>> = writes
+    let mut codex_skipped: Vec<&str> = Vec::new();
+    let install: Vec<&String> = writes
         .iter()
         .filter(|w| w.codex == CodexStep::Install)
+        .map(|w| w.id)
         .collect();
     if !install.is_empty() {
-        let upgrade = install.iter().any(|w| w.hash_changed);
-        match codex_marketplace(ctx, lock, plan, owned_mp.as_ref(), upgrade, codex) {
+        let upgrade = writes
+            .iter()
+            .any(|w| w.codex == CodexStep::Install && w.hash_changed);
+        let ensured = codex_marketplace(ctx, lock, plan, owned_mp.as_ref(), upgrade, codex)
+            .and_then(|()| match &codex_config {
+                Some(c) => {
+                    codex::unloadable_plugins(c, &plan.marketplace).map_err(|e| e.to_string())
+                }
+                None => Ok(HashSet::new()),
+            });
+        match ensured {
             Err(msg) => {
-                for w in &install {
-                    codex_failed.insert(w.id);
+                for id in &install {
+                    codex_failed.insert(id);
                     broken(
                         summary,
                         actions,
                         &plan.source,
-                        &format!("plugin:{}", w.id),
+                        &format!("plugin:{id}"),
                         msg.clone(),
                     );
                 }
             }
-            Ok(()) => {
-                for w in &install {
-                    match codex_run(codex.runner, &["plugin", "add", w.id, "--json"]) {
+            Ok(unloadable) => {
+                for id in &install {
+                    if unloadable.contains(plugin_of(id)) {
+                        if codex_cannot_load(summary, actions, plan, id, &mut codex_skipped, codex)
+                        {
+                            refused.insert(id);
+                        }
+                        if let Some(w) = writes.iter_mut().find(|w| w.id == *id) {
+                            w.codex = CodexStep::Skipped;
+                        }
+                        continue;
+                    }
+                    match codex_run(codex.runner, &["plugin", "add", id, "--json"]) {
                         Ok(_) => {
-                            codex_done.insert(w.id);
+                            codex_done.insert(id);
                         }
                         Err(msg) => {
-                            codex_failed.insert(w.id);
-                            broken(
-                                summary,
-                                actions,
-                                &plan.source,
-                                &format!("plugin:{}", w.id),
-                                msg,
-                            );
+                            codex_failed.insert(id);
+                            broken(summary, actions, &plan.source, &format!("plugin:{id}"), msg);
                         }
                     }
                 }
             }
         }
+        warn_codex_skipped(codex, plan, &codex_skipped);
+        // With Codex the only target, a plugin it skipped has nothing to report
+        if targets.is_empty() {
+            writes.retain(|w| w.codex != CodexStep::Skipped);
+        }
     }
     let no_row: HashSet<&String> = codex_failed.union(&refused).copied().collect();
-    push_rows(ctx, summary, actions, plan, &rows, &no_row)?;
+    push_rows(ctx, summary, actions, plan, &writes, &no_row)?;
 
     for w in &writes {
         let mut paths: Vec<&Path> = w.settings.iter().map(|t| t.path()).collect();
@@ -947,15 +980,16 @@ fn push_rows(
     summary: &mut Summary,
     actions: &mut Vec<Action>,
     plan: &Plan,
-    rows: &[(&String, &'static str)],
+    writes: &[PluginWrite<'_>],
     failed: &HashSet<&String>,
 ) -> Result<()> {
     let mut first_in_run = true;
-    for (id, status) in rows.iter().filter(|(id, _)| !failed.contains(id)) {
+    for w in writes.iter().filter(|w| !failed.contains(w.id)) {
+        let (id, status) = (w.id, w.status(ctx.dry_run));
         let label = sync_label_with(id, &plan.source, ctx.plain, first_in_run);
         first_in_run = false;
         with_spinner_transient(ctx.animate, ctx.plain, &label, || {
-            match *status {
+            match status {
                 "unchanged" => summary.unchanged += 1,
                 "updated" | "would_update" => summary.updated += 1,
                 _ => summary.installed += 1,
@@ -963,7 +997,7 @@ fn push_rows(
             actions.push(Action {
                 source: Some(plan.source.clone()),
                 skill: Some(format!("plugin:{id}")),
-                status: (*status).into(),
+                status: status.into(),
                 error: None,
             });
             Ok(())
@@ -1126,26 +1160,6 @@ fn needs_fetch(src: &PluginSourceSpec, desired: &[String], lock: &LockFile) -> b
                     || (!a.source_revision.is_empty() && a.source_revision != expected)
             }
         }
-    })
-}
-
-/// Whether a locked plugin is in Codex neither by Kasetto nor by hand: before a
-/// first Codex install the marketplace entry tells whether Codex can load it.
-fn codex_pending(
-    src: &PluginSourceSpec,
-    desired: &[String],
-    lock: &LockFile,
-    config: &Path,
-    scope_root: &Path,
-) -> bool {
-    desired.iter().any(|name| {
-        lock.assets
-            .get(&plugin_asset_id(&src.source, name))
-            .filter(|a| a.kind == PLUGIN)
-            .is_some_and(|a| {
-                !dests_of(a, scope_root).iter().any(|p| p == config)
-                    && plugin_state(config, &a.name).ok() != Some(PluginState::Enabled)
-            })
     })
 }
 
@@ -1844,6 +1858,8 @@ mod tests {
         git_name: String,
         /// A name Codex reads from `.agents/plugins/marketplace.json` instead.
         agents_name: Option<String>,
+        /// The manifest `marketplace add` clones for a git source.
+        git_manifest: String,
         /// Commands containing this text fail, after being recorded.
         fail: std::cell::RefCell<Option<&'static str>>,
         calls: std::cell::RefCell<Vec<String>>,
@@ -1856,6 +1872,7 @@ mod tests {
                 available: true,
                 git_name: "cursor-plugins".into(),
                 agents_name: None,
+                git_manifest: MARKET.into(),
                 fail: Default::default(),
                 calls: Default::default(),
             }
@@ -1877,6 +1894,11 @@ mod tests {
 
         fn save(&self, doc: &toml::Table) {
             write(&self.config(), &toml::to_string(doc).unwrap());
+        }
+
+        /// Where Codex keeps its clone of a git marketplace.
+        fn clone_dir(&self, name: &str) -> PathBuf {
+            self.home.join(".tmp/marketplaces").join(name)
         }
 
         fn table<'d>(doc: &'d mut toml::Table, key: &str) -> &'d mut toml::Table {
@@ -1911,13 +1933,13 @@ mod tests {
                         .find(|w| w[0] == "--ref")
                         .map(|w| w[1].to_string());
                     let (name, source_type, recorded) = if Path::new(source).is_absolute() {
-                        let m: Value = serde_json::from_str(
-                            &fs::read_to_string(
-                                Path::new(source).join(".claude-plugin/marketplace.json"),
-                            )
-                            .unwrap(),
-                        )
-                        .unwrap();
+                        let manifest = CODEX_MANIFESTS
+                            .iter()
+                            .map(|m| Path::new(source).join(m))
+                            .find(|p| p.is_file())
+                            .unwrap();
+                        let m: Value =
+                            serde_json::from_str(&fs::read_to_string(manifest).unwrap()).unwrap();
                         (
                             m["name"].as_str().unwrap().to_string(),
                             "local",
@@ -1948,8 +1970,17 @@ mod tests {
                             true
                         }
                     };
+                    let git = source_type == "git";
                     markets.insert(name.clone(), entry.into());
                     self.save(&doc);
+                    if git && !already {
+                        write(
+                            &self
+                                .clone_dir(&name)
+                                .join(".claude-plugin/marketplace.json"),
+                            &self.git_manifest,
+                        );
+                    }
                     Ok(serde_json::json!({
                         "marketplaceName": name,
                         "installedRoot": "/x",
@@ -1968,6 +1999,7 @@ mod tests {
                         doc.remove("marketplaces");
                     }
                     self.save(&doc);
+                    let _ = fs::remove_dir_all(self.clone_dir(name));
                     Ok(String::new())
                 }
                 ["plugin", "marketplace", "upgrade", _] => Ok(String::new()),
@@ -2070,17 +2102,37 @@ mod tests {
 
     const INSTALL_PSTACK: &str = "plugin add pstack@cursor-plugins --json";
 
+    /// The manifests Codex reads, in its order.
+    const CODEX_MANIFESTS: [&str; 4] = [
+        ".agents/plugins/marketplace.json",
+        ".agents/plugins/api_marketplace.json",
+        ".claude-plugin/marketplace.json",
+        ".cursor-plugin/marketplace.json",
+    ];
+
+    fn github_entry_market() -> String {
+        MARKET.replace(
+            r#"{ "name": "origin-apps", "source": "./origin-apps" }"#,
+            r#"{ "name": "origin-apps", "source": "./origin-apps" },
+    { "name": "remote", "source": { "source": "github", "repo": "o/r" } }"#,
+        )
+    }
+
     fn market_with_github_entry(dir: &str) -> PathBuf {
         let src = market(dir);
         write(
             &src.join(".claude-plugin/marketplace.json"),
-            &MARKET.replace(
-                r#"{ "name": "origin-apps", "source": "./origin-apps" }"#,
-                r#"{ "name": "origin-apps", "source": "./origin-apps" },
-    { "name": "remote", "source": { "source": "github", "repo": "o/r" } }"#,
-            ),
+            &github_entry_market(),
         );
         src
+    }
+
+    /// Move the manifest to where only Codex looks, so a Kasetto fetch of this
+    /// source would fail with a broken row while Codex still reads it.
+    fn hide_manifest_from_kasetto(src: &Path) {
+        let agents = src.join(".agents/plugins/marketplace.json");
+        fs::create_dir_all(agents.parent().unwrap()).unwrap();
+        fs::rename(src.join(".claude-plugin/marketplace.json"), agents).unwrap();
     }
 
     /// A lock that already holds `pstack` from a source, so a sync needs no fetch.
@@ -2565,45 +2617,153 @@ mod tests {
         let _ = fs::remove_dir_all(&project);
     }
 
+    fn claude_only(project: &Path) -> Vec<PluginTarget> {
+        vec![PluginTarget::Settings {
+            path: project.join(".claude/settings.json"),
+        }]
+    }
+
     #[test]
-    fn codex_added_to_a_synced_wildcard_fetches_to_skip_what_it_cannot_load() {
+    fn codex_added_to_a_synced_wildcard_installs_what_it_can_load_without_a_fetch() {
         let src = market_with_github_entry("kasetto-codex-later");
         let project = temp_dir("kasetto-codex-later-proj");
         let codex = FakeCodex::new(&project);
         let cfg = codex_cfg(vec![spec(&src, PluginsField::Wildcard("*".into()))]);
-        let claude = vec![PluginTarget::Settings {
-            path: project.join(".claude/settings.json"),
-        }];
+        let targets = claude_and_codex(&project, &codex);
         let mut lock = LockFile::default();
-        let o = run_codex(&cfg, &project, &mut lock, &claude, &codex, false, false);
-        assert_eq!(o.summary.installed, 3);
-
         let o = run_codex(
             &cfg,
             &project,
             &mut lock,
-            &claude_and_codex(&project, &codex),
+            &claude_only(&project),
             &codex,
             false,
             false,
         );
+        assert_eq!(o.summary.installed, 3);
+        hide_manifest_from_kasetto(&src);
+
+        let o = run_codex(&cfg, &project, &mut lock, &targets, &codex, false, false);
         assert_eq!(
             (o.summary.broken, o.summary.updated, o.summary.unchanged),
-            (0, 2, 1)
+            (0, 2, 1),
+            "{:?}",
+            o.actions
         );
         assert!(o.warnings[0].contains("remote"), "{:?}", o.warnings);
-        let installs: Vec<String> = codex
-            .calls()
-            .into_iter()
-            .filter(|c| c.starts_with("plugin add"))
-            .collect();
+        let mut calls = codex.calls();
+        calls.sort();
         assert_eq!(
-            installs,
+            calls,
             [
-                "plugin add pstack@cursor-plugins --json",
-                "plugin add origin-apps@cursor-plugins --json",
+                "plugin add origin-apps@cursor-plugins --json".to_string(),
+                "plugin add pstack@cursor-plugins --json".to_string(),
+                add_cmd(&src),
             ]
         );
+
+        let o = run_codex(&cfg, &project, &mut lock, &targets, &codex, false, false);
+        assert_eq!((o.summary.broken, o.summary.unchanged), (0, 3));
+        assert!(o.warnings[0].contains("remote"), "{:?}", o.warnings);
+        assert_eq!(codex.calls().len(), 3);
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn codex_wildcard_github_entry_resync_neither_fetches_nor_spawns() {
+        let src = market_with_github_entry("kasetto-codex-wild-again");
+        let project = temp_dir("kasetto-codex-wild-again-proj");
+        let codex = FakeCodex::new(&project);
+        let cfg = codex_cfg(vec![spec(&src, PluginsField::Wildcard("*".into()))]);
+        let targets = claude_and_codex(&project, &codex);
+        let mut lock = LockFile::default();
+        let o = run_codex(&cfg, &project, &mut lock, &targets, &codex, false, false);
+        assert_eq!((o.summary.installed, o.summary.broken), (3, 0));
+        let calls = codex.calls();
+        hide_manifest_from_kasetto(&src);
+
+        let o = run_codex(&cfg, &project, &mut lock, &targets, &codex, false, false);
+        assert_eq!(
+            (o.summary.unchanged, o.summary.broken),
+            (3, 0),
+            "{:?}",
+            o.actions
+        );
+        assert_eq!(o.warnings.len(), 1);
+        assert!(o.warnings[0].contains("remote"), "{}", o.warnings[0]);
+        assert_eq!(codex.calls(), calls);
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn codex_named_github_entry_is_broken_each_run_without_a_fetch() {
+        let src = market_with_github_entry("kasetto-codex-named-again");
+        let project = temp_dir("kasetto-codex-named-again-proj");
+        let codex = FakeCodex::new(&project);
+        let cfg = codex_cfg(vec![spec(&src, names(&["pstack", "remote"]))]);
+        let targets = claude_and_codex(&project, &codex);
+        let mut lock = LockFile::default();
+        let o = run_codex(&cfg, &project, &mut lock, &targets, &codex, false, false);
+        assert_eq!((o.summary.installed, o.summary.broken), (1, 1));
+        let calls = codex.calls();
+        hide_manifest_from_kasetto(&src);
+
+        for _ in 0..2 {
+            let o = run_codex(&cfg, &project, &mut lock, &targets, &codex, false, false);
+            assert_eq!(
+                (o.summary.unchanged, o.summary.broken),
+                (1, 1),
+                "{:?}",
+                o.actions
+            );
+            let err = o.actions.iter().find_map(|a| a.error.as_deref()).unwrap();
+            assert!(err.contains("Codex cannot load"), "{err}");
+            assert_eq!(codex.calls(), calls);
+            assert_eq!(
+                settings(&project.join(".claude/settings.json"))["enabledPlugins"]["remote@cursor-plugins"],
+                true
+            );
+        }
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn codex_plugin_turned_off_by_hand_is_broken_each_run_without_a_fetch() {
+        let src = market("kasetto-codex-off-again");
+        let project = temp_dir("kasetto-codex-off-again-proj");
+        let codex = FakeCodex::new(&project);
+        let cfg = codex_cfg(vec![spec(&src, names(&["pstack"]))]);
+        let mut lock = LockFile::default();
+        run_codex(
+            &cfg,
+            &project,
+            &mut lock,
+            &claude_only(&project),
+            &codex,
+            false,
+            false,
+        );
+        write(
+            &codex.config(),
+            "[plugins.\"pstack@cursor-plugins\"]\nenabled = false\n",
+        );
+        hide_manifest_from_kasetto(&src);
+
+        let targets = claude_and_codex(&project, &codex);
+        for _ in 0..2 {
+            let o = run_codex(&cfg, &project, &mut lock, &targets, &codex, false, false);
+            assert_eq!(o.summary.broken, 1, "{:?}", o.actions);
+            let err = o.actions[0].error.as_deref().unwrap();
+            assert!(err.contains("turned off by hand"), "{err}");
+            assert!(codex.calls().is_empty());
+            assert_eq!(
+                plugin_state(&codex.config(), "pstack@cursor-plugins").unwrap(),
+                PluginState::Disabled
+            );
+        }
         let _ = fs::remove_dir_all(&src);
         let _ = fs::remove_dir_all(&project);
     }
@@ -2633,7 +2793,30 @@ mod tests {
                 .unwrap()
                 .contains("Codex cannot load")
         );
-        assert!(codex.calls().is_empty());
+        assert_eq!(codex.calls(), [add_cmd(&src)]);
+
+        // Never locked, so it is fetched again, but judged from Codex's copy
+        let o = run_codex(
+            &cfg,
+            &project,
+            &mut lock,
+            &codex_only(&codex),
+            &codex,
+            false,
+            false,
+        );
+        assert_eq!(o.summary.broken, 1);
+        assert_eq!(codex.calls(), [add_cmd(&src)]);
+        let o = run_codex(
+            &cfg,
+            &project,
+            &mut lock,
+            &codex_only(&codex),
+            &codex,
+            true,
+            false,
+        );
+        assert_eq!((o.summary.broken, o.summary.installed), (1, 0));
         let _ = fs::remove_dir_all(&src);
         let _ = fs::remove_dir_all(&project);
     }
@@ -2657,7 +2840,7 @@ mod tests {
         );
         assert_eq!((o.summary.installed, o.summary.broken), (0, 1));
         assert_eq!(o.actions.len(), 1);
-        assert!(codex.calls().is_empty());
+        assert_eq!(codex.calls(), [add_cmd(&src)]);
         assert_eq!(
             settings(&project.join(".claude/settings.json"))["enabledPlugins"]["remote@cursor-plugins"],
             true
@@ -2929,8 +3112,7 @@ mod tests {
             revision: "branch:main".into(),
             plugins: vec![("pstack@cursor-plugins".into(), Some("h2".into()))],
             codex: marketplace_args(&cfg.plugins[0], &project).unwrap(),
-            codex_skip: HashSet::new(),
-            codex_refused: HashSet::new(),
+            wildcard: false,
         };
         let mut leg = CodexLeg {
             config: Some(codex.config()),

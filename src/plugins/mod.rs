@@ -57,18 +57,6 @@ impl MarketplacePlugin {
         }
         Ok(hash_str(&digest))
     }
-
-    /// Whether Codex loads this entry. It skips a `source` object other than
-    /// `local`, `url`, `git-subdir` or `npm`, such as Claude's `github`.
-    pub(crate) fn codex_supported(&self) -> bool {
-        match self.entry.get("source") {
-            Some(Value::Object(o)) => matches!(
-                o.get("source").and_then(Value::as_str),
-                Some("local" | "url" | "git-subdir" | "npm")
-            ),
-            _ => true,
-        }
-    }
 }
 
 /// `plugin@marketplace`, the key Claude Code and Copilot CLI use in `enabledPlugins`.

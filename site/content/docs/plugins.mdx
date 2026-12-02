@@ -127,8 +127,12 @@ codex plugin add <plugin>@<marketplace> --json
 
 Codex clones the marketplace, caches the plugin under `$CODEX_HOME/plugins/cache/`, and records both
 in `$CODEX_HOME/config.toml` (`[marketplaces.<name>]` and `[plugins."<plugin>@<marketplace>"]`).
-Kasetto reads that file and the cache back to decide what is already installed, so an unchanged sync
-and a dry run run no `codex` command. There is no install at session start: Codex has installed the
+Kasetto reads that file and the cache back to decide what is already installed, and reads what
+Codex can load from Codex's own copy of the marketplace (its clone under
+`$CODEX_HOME/.tmp/marketplaces/<name>/`, or the local path), never from its own fetch. So an
+unchanged sync and a dry run run no `codex` command, and a plugin Codex can never install does not
+make Kasetto fetch its source again. Until Codex has the marketplace, a sync adds it first to find out, and a dry run
+reports the plugin as an install. There is no install at session start: Codex has installed the
 plugin by the time the sync finishes.
 
 - A `github.com` source is passed as `https://github.com/<owner>/<repo>`, any other git host as
@@ -149,7 +153,7 @@ alone:
 
 - No `codex` on PATH (one warning per run)
 - A git source with `sub-dir:`, since Codex reads a marketplace only at the repository root
-- A plugin selected by `plugins: "*"` whose marketplace entry has a `source` Codex cannot load. Codex
+- A plugin selected by `plugins: "*"` whose entry in Codex's copy has a `source` Codex cannot load. Codex
   loads a plain path and the `local`, `url`, `git-subdir`, and `npm` sources, and skips Claude's
   `github`
 - A `kst sync --locked` run when Codex needs an install, since `marketplace add` and `plugin add` can
