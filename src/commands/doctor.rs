@@ -10,7 +10,9 @@ use crate::error::Result;
 use crate::fsops::{resolve_dest, resolve_plugin_targets, scope_root};
 use crate::lock::{LockFile, load_lock, lock_path};
 use crate::model::{PluginSourceSpec, PluginTarget, Scope, SyncFailure, resolve_scope};
-use crate::plugins::{declared_source_hash, marketplace_source, plugin_enabled, source_hash};
+use crate::plugins::{
+    codex, declared_source_hash, marketplace_source, plugin_enabled, source_hash,
+};
 use crate::profile::{format_updated_ago, list_color_enabled};
 use crate::state::load_runtime_state;
 use crate::ui::{
@@ -482,8 +484,12 @@ fn collect_warnings(
         let tools = tools_without_plugins(&cfg.agents(), scope);
         if !tools.is_empty() {
             out.push(format!(
-                "{} no declarative plugin install; plugins are enabled only for claude-code and github-copilot",
+                "{} no declarative plugin install; plugins are enabled only for {}",
                 tools.join(", ") + if tools.len() == 1 { " has" } else { " have" },
+                match scope {
+                    Scope::Global => "claude-code, github-copilot and codex",
+                    Scope::Project => "claude-code and github-copilot",
+                },
             ));
         }
         let targets = resolve_plugin_targets(&cfg, scope, project_root).unwrap_or_default();
@@ -518,8 +524,15 @@ fn tools_without_plugins(agents: &[crate::model::Agent], scope: Scope) -> Vec<St
 }
 
 /// Locked plugin ids missing from, or switched off in, a settings file the lock
-/// says Kasetto enabled them in.
+/// says Kasetto enabled them in, or no longer installed in Codex.
 fn find_plugin_drift(lock: &LockFile, root: &Path) -> Vec<PluginDrift> {
+    let enabled = |path: PathBuf, id: &str| match PluginTarget::from_path(path) {
+        PluginTarget::Settings { path } => plugin_enabled(&path, id),
+        PluginTarget::Codex { config } => {
+            codex::plugin_state(&config, id).ok() == Some(codex::PluginState::Enabled)
+                && codex::plugin_cached(&config, id)
+        }
+    };
     let mut out: Vec<PluginDrift> = lock
         .assets
         .values()
@@ -529,7 +542,7 @@ fn find_plugin_drift(lock: &LockFile, root: &Path) -> Vec<PluginDrift> {
                 .split(',')
                 .filter(|s| !s.is_empty())
                 .map(|d| resolve_dest(d, root))
-                .filter(|p| !plugin_enabled(p, &a.name))
+                .filter(|p| !enabled(p.clone(), &a.name))
                 .map(|p| PluginDrift {
                     plugin: a.name.clone(),
                     path: p.to_string_lossy().into(),
@@ -572,7 +585,10 @@ fn hand_added_marketplaces(
         let Some(name) = name else {
             continue;
         };
-        for t in targets {
+        for t in targets
+            .iter()
+            .filter(|t| matches!(t, PluginTarget::Settings { .. }))
+        {
             let Ok(Some(declared)) = declared_source_hash(t.path(), &name) else {
                 continue;
             };
@@ -1247,6 +1263,34 @@ mod tests {
             tools_without_plugins(&[Agent::ClaudeCode, Agent::GithubCopilot], Scope::Global)
                 .is_empty()
         );
+        // Codex installs plugins only under `$CODEX_HOME`, so only in global scope
+        assert!(tools_without_plugins(&[Agent::Codex], Scope::Global).is_empty());
+        assert_eq!(
+            tools_without_plugins(&[Agent::Codex], Scope::Project),
+            vec!["codex".to_string()]
+        );
+    }
+
+    #[test]
+    fn plugin_drift_in_codex_means_not_enabled_or_not_cached() {
+        let root = temp_dir("kasetto-doctor-codex-drift");
+        fs::create_dir_all(root.join("codex/plugins/cache/m/a/local")).unwrap();
+        fs::write(
+            root.join("codex/config.toml"),
+            "[plugins.\"a@m\"]\nenabled = true\n\n[plugins.\"b@m\"]\nenabled = true\n",
+        )
+        .unwrap();
+        let mut lock = LockFile::default();
+        for p in ["a", "b"] {
+            lock.assets.insert(
+                format!("plugin::src::{p}"),
+                plugin_asset("plugin", &format!("{p}@m"), "src", "h", "codex/config.toml"),
+            );
+        }
+        let drift = find_plugin_drift(&lock, &root);
+        let got: Vec<&str> = drift.iter().map(|d| d.plugin.as_str()).collect();
+        assert_eq!(got, ["b@m"]);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
