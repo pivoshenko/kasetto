@@ -680,11 +680,11 @@ impl Agent {
     /// Global settings file that declares plugin marketplaces and enabled plugins.
     pub(crate) fn plugins_global_target(self, home: &Path) -> Option<PluginTarget> {
         match self {
-            Agent::ClaudeCode => Some(PluginTarget {
+            Agent::ClaudeCode => Some(PluginTarget::Settings {
                 path: home.join(".claude/settings.json"),
             }),
             // Copilot CLI reads the same two keys and installs the plugin itself
-            Agent::GithubCopilot => Some(PluginTarget {
+            Agent::GithubCopilot => Some(PluginTarget::Settings {
                 path: home.join(".copilot/settings.json"),
             }),
             _ => None,
@@ -696,10 +696,10 @@ impl Agent {
     /// external-source plugin from it only once each user installs it.
     pub(crate) fn plugins_project_target(self, project_root: &Path) -> Option<PluginTarget> {
         match self {
-            Agent::ClaudeCode => Some(PluginTarget {
+            Agent::ClaudeCode => Some(PluginTarget::Settings {
                 path: project_root.join(".claude/settings.json"),
             }),
-            Agent::GithubCopilot => Some(PluginTarget {
+            Agent::GithubCopilot => Some(PluginTarget::Settings {
                 path: project_root.join(".github/copilot/settings.json"),
             }),
             _ => None,
