@@ -281,7 +281,7 @@ pub(crate) fn resolve_agent_targets(
     Ok(out)
 }
 
-/// Returns one plugin settings file per configured agent (filtering unsupported), deduped.
+/// Returns one plugin target per configured agent (filtering unsupported), deduped.
 pub(crate) fn resolve_plugin_targets(
     cfg: &Config,
     scope: Scope,

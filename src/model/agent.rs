@@ -677,7 +677,9 @@ impl Agent {
         }
     }
 
-    /// Global settings file that declares plugin marketplaces and enabled plugins.
+    /// Global file that declares plugin marketplaces and enabled plugins: a
+    /// settings file the tool installs from, or Codex's `config.toml`, which
+    /// Kasetto fills through the `codex plugin` CLI.
     pub(crate) fn plugins_global_target(self, home: &Path) -> Option<PluginTarget> {
         match self {
             Agent::ClaudeCode => Some(PluginTarget::Settings {
@@ -686,6 +688,10 @@ impl Agent {
             // Copilot CLI reads the same two keys and installs the plugin itself
             Agent::GithubCopilot => Some(PluginTarget::Settings {
                 path: home.join(".copilot/settings.json"),
+            }),
+            // Codex writes only under `$CODEX_HOME`, so it has no project target
+            Agent::Codex => Some(PluginTarget::Codex {
+                config: crate::plugins::codex::codex_home(home).join("config.toml"),
             }),
             _ => None,
         }

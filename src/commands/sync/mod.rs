@@ -197,10 +197,15 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
         skills::sync_skills(&ctx, &mut sm)?;
     }
     commands::sync_commands(&ctx, &mut lock, &mut summary, &mut actions)?;
-    let warnings = agents::sync_agents(&ctx, &mut lock, &mut summary, &mut actions)?;
+    let mut warnings = agents::sync_agents(&ctx, &mut lock, &mut summary, &mut actions)?;
     instructions::sync_instructions(&ctx, &mut lock, &mut summary, &mut actions)?;
     let secrets_need_update = mcps::sync_mcps(&ctx, &mut lock, &mut summary, &mut actions)?;
-    plugins::sync_plugins(&ctx, &mut lock, &mut summary, &mut actions)?;
+    warnings.extend(plugins::sync_plugins(
+        &ctx,
+        &mut lock,
+        &mut summary,
+        &mut actions,
+    )?);
 
     if !opts.dry_run {
         lock.apply_state(&state);

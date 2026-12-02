@@ -1,11 +1,15 @@
-//! Package that contains plugin marketplace parsing and the settings merge that
-//! hands plugin installs to Claude Code and Copilot CLI.
+//! Package that contains plugin marketplace parsing, the settings merge that
+//! hands plugin installs to Claude Code and Copilot CLI, and the `codex` CLI
+//! calls that install them in Codex.
 //!
-//! Kasetto never copies a plugin. It declares the marketplace under
-//! `extraKnownMarketplaces` and turns plugins on under `enabledPlugins`; the tool
-//! clones the marketplace and installs the plugin at its next session start.
-//! Deleting those keys disables the plugin, but the tool keeps its own clone and
-//! cache.
+//! Kasetto never copies a plugin. For Claude Code and Copilot CLI it declares the
+//! marketplace under `extraKnownMarketplaces` and turns plugins on under
+//! `enabledPlugins`; the tool clones the marketplace and installs the plugin at
+//! its next session start. Deleting those keys disables the plugin, but the tool
+//! keeps its own clone and cache. Codex has no such keys, so `codex` installs and
+//! uninstalls the plugin itself.
+
+pub(crate) mod codex;
 
 use std::fs;
 use std::path::{Component, Path};
@@ -14,8 +18,10 @@ use serde_json::{Map, Value};
 
 use crate::error::{Result, err};
 use crate::fsops::{SettingsFile, hash_dir, hash_str, resolve_path};
-use crate::model::PluginSourceSpec;
+use crate::model::{PluginSourceSpec, PluginTarget};
 use crate::source::{RepoUrl, is_local_source, parse_repo_url};
+
+use codex::{CodexRunner, RunError};
 
 const MARKETPLACES: &str = "extraKnownMarketplaces";
 const ENABLED: &str = "enabledPlugins";
@@ -50,6 +56,18 @@ impl MarketplacePlugin {
             digest.push_str(&hash_dir(&root.join(dir))?);
         }
         Ok(hash_str(&digest))
+    }
+
+    /// Whether Codex loads this entry. It skips a `source` object other than
+    /// `local`, `url`, `git-subdir` or `npm`, such as Claude's `github`.
+    pub(crate) fn codex_supported(&self) -> bool {
+        match self.entry.get("source") {
+            Some(Value::Object(o)) => matches!(
+                o.get("source").and_then(Value::as_str),
+                Some("local" | "url" | "git-subdir" | "npm")
+            ),
+            _ => true,
+        }
     }
 }
 
@@ -256,6 +274,30 @@ pub(crate) fn remove_marketplace(path: &Path, name: &str, expected_hash: &str) -
             .get("source")
             .is_some_and(|s| source_hash(s) == expected_hash)
     })
+}
+
+/// Undo what one locked destination of a `plugin`, `plugin-marketplace` or
+/// `codex-marketplace` entry holds: a settings key, or a Codex install. The path
+/// decides which, so every caller that acts on a locked destination agrees.
+pub(crate) fn remove_locked(
+    kind: &str,
+    path: &Path,
+    name: &str,
+    hash: &str,
+    codex: &dyn CodexRunner,
+) -> std::result::Result<(), RunError> {
+    let marketplace = kind != "plugin";
+    let failed = |e: crate::error::Error| RunError::Failed(e.to_string());
+    match PluginTarget::from_path(path.to_path_buf()) {
+        PluginTarget::Codex { config } if marketplace => {
+            codex::remove_marketplace(codex, &config, name, hash)
+        }
+        PluginTarget::Codex { .. } => codex::remove_plugin(codex, name),
+        PluginTarget::Settings { .. } if marketplace => remove_marketplace(path, name, hash)
+            .map(|_| ())
+            .map_err(failed),
+        PluginTarget::Settings { .. } => remove_plugin(path, name).map_err(failed),
+    }
 }
 
 fn remove_entry(

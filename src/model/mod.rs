@@ -133,6 +133,9 @@ pub(crate) enum PluginTarget {
     /// and enabled plugins (`enabledPlugins`) from. Claude Code and Copilot CLI
     /// share that shape and fetch the plugin themselves.
     Settings { path: PathBuf },
+    /// Codex's `$CODEX_HOME/config.toml`. Codex has no settings key that makes it
+    /// install a plugin, so Kasetto runs `codex plugin` and reads this file back.
+    Codex { config: PathBuf },
 }
 
 impl PluginTarget {
@@ -140,6 +143,17 @@ impl PluginTarget {
     pub(crate) fn path(&self) -> &Path {
         match self {
             PluginTarget::Settings { path } => path,
+            PluginTarget::Codex { config } => config,
+        }
+    }
+
+    /// The target a locked `destination` path belongs to. Every settings file is
+    /// JSON, so a `config.toml` can only be Codex's.
+    pub(crate) fn from_path(path: PathBuf) -> Self {
+        if path.file_name().is_some_and(|n| n == "config.toml") {
+            PluginTarget::Codex { config: path }
+        } else {
+            PluginTarget::Settings { path }
         }
     }
 }
