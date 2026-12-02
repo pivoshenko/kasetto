@@ -147,8 +147,9 @@ installs at its next session start. `src/plugins/` holds the parsing and the key
 Copilot CLI reads the same two keys with the same shape, so `claude-code` and `github-copilot` share one
 writer (`PluginTarget::Settings`). Codex is `PluginTarget::Codex`, global scope only:
 `src/plugins/codex.rs` runs `codex plugin marketplace add` / `codex plugin add` behind the `CodexRunner`
-trait (tests inject a fake; none spawns a process) and reads `$CODEX_HOME/config.toml` plus the plugin
-cache back, so an unchanged sync spawns nothing. `codex` missing, a git `sub-dir:`, a wildcard entry
+trait (tests inject a fake; none spawns a process) and reads `$CODEX_HOME/config.toml`, the plugin
+cache, and Codex's own copy of each marketplace (`unloadable_plugins`, what Codex can load) back, so an
+unchanged sync spawns nothing and Codex drift never forces a fetch. `codex` missing, a git `sub-dir:`, a wildcard entry
 Codex cannot load, and `--locked` are warnings; a failed command or conflict is broken. Every other
 agent returns `None`. Three lock kinds back it: `plugin` (each enabled key, with every settings file it
 went into, plus the Codex `config.toml` when Kasetto installed it there), `plugin-marketplace` (only an

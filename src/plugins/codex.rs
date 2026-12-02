@@ -6,11 +6,13 @@
 //! and reads the result back from files. Everything Codex writes lands under
 //! `$CODEX_HOME`, which is why Codex is a plugin target in global scope only.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::error::{Result, err};
 use crate::fsops::{hash_str, resolve_path};
@@ -216,6 +218,53 @@ pub(crate) fn marketplace_table(config: &Path, name: &str) -> Result<Option<Mark
     }))
 }
 
+/// The manifests Codex looks for in a marketplace root, in the order it reads
+/// them; the first that exists wins.
+const MANIFESTS: [&str; 4] = [
+    ".agents/plugins/marketplace.json",
+    ".agents/plugins/api_marketplace.json",
+    ".claude-plugin/marketplace.json",
+    ".cursor-plugin/marketplace.json",
+];
+
+/// Entry names in Codex's own copy of marketplace `name` that Codex cannot load,
+/// so `codex plugin add` would not find them. Codex skips a `source` object
+/// other than `local`, `url`, `git-subdir` or `npm`, such as Claude's `github`.
+///
+/// Empty when Codex has no readable copy yet: `codex plugin add` then decides.
+pub(crate) fn unloadable_plugins(config: &Path, name: &str) -> Result<HashSet<String>> {
+    let Some(table) = marketplace_table(config, name)? else {
+        return Ok(HashSet::new());
+    };
+    let root = match (table.source_type.as_str(), config.parent()) {
+        ("git", Some(home)) => home.join(".tmp/marketplaces").join(name),
+        ("local", _) => PathBuf::from(&table.source),
+        _ => return Ok(HashSet::new()),
+    };
+    let doc: Option<Value> = MANIFESTS
+        .iter()
+        .map(|m| root.join(m))
+        .find(|p| p.is_file())
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|text| serde_json::from_str(&text).ok());
+    let entries = doc
+        .as_ref()
+        .and_then(|d| d.get("plugins"))
+        .and_then(Value::as_array);
+    Ok(entries
+        .into_iter()
+        .flatten()
+        .filter(|e| match e.get("source") {
+            Some(Value::Object(o)) => !matches!(
+                o.get("source").and_then(Value::as_str),
+                Some("local" | "url" | "git-subdir" | "npm")
+            ),
+            _ => false,
+        })
+        .filter_map(|e| e.get("name").and_then(Value::as_str).map(str::to_string))
+        .collect())
+}
+
 /// A plugin's `[plugins."<plugin>@<marketplace>"]` entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PluginState {
@@ -357,6 +406,58 @@ enabled = false
             plugin_state(&home.join("missing.toml"), "a@m").unwrap(),
             PluginState::Absent
         );
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn unloadable_plugins_reads_codex_s_own_copy_of_the_marketplace() {
+        let home = temp_dir("kasetto-codex-copy");
+        let local = home.join("local-market");
+        let config = home.join("config.toml");
+        fs::create_dir_all(&home).unwrap();
+        fs::write(
+            &config,
+            format!(
+                "[marketplaces.g]\nsource_type = \"git\"\nsource = \"https://github.com/o/r.git\"\n\n[marketplaces.l]\nsource_type = \"local\"\nsource = {:?}\n",
+                local.to_string_lossy()
+            ),
+        )
+        .unwrap();
+        let manifest = |entries: &str| format!(r#"{{ "name": "m", "plugins": [{entries}] }}"#);
+        let write = |path: PathBuf, text: String| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        // A git marketplace is read from Codex's clone, and `.agents` wins over `.claude-plugin`
+        let clone = home.join(".tmp/marketplaces/g");
+        write(
+            clone.join(".claude-plugin/marketplace.json"),
+            manifest(r#"{ "name": "ignored", "source": { "source": "github", "repo": "o/r" } }"#),
+        );
+        write(
+            clone.join(".agents/plugins/marketplace.json"),
+            manifest(
+                r#"{ "name": "a", "source": "./a" },
+                { "name": "b", "source": { "source": "github", "repo": "o/b" } },
+                { "name": "c", "source": { "source": "url", "url": "o/c" } },
+                { "name": "d", "source": { "source": "npm", "package": "d" } }"#,
+            ),
+        );
+        let got = unloadable_plugins(&config, "g").unwrap();
+        assert_eq!(got, HashSet::from(["b".to_string()]));
+
+        // A local marketplace is read where its table points
+        write(
+            local.join(".cursor-plugin/marketplace.json"),
+            manifest(r#"{ "name": "e", "source": { "source": "git", "url": "o/e" } }"#),
+        );
+        let got = unloadable_plugins(&config, "l").unwrap();
+        assert_eq!(got, HashSet::from(["e".to_string()]));
+
+        // No table, or a table whose copy is missing, says nothing
+        assert!(unloadable_plugins(&config, "other").unwrap().is_empty());
+        fs::remove_dir_all(&clone).unwrap();
+        assert!(unloadable_plugins(&config, "g").unwrap().is_empty());
         let _ = fs::remove_dir_all(&home);
     }
 

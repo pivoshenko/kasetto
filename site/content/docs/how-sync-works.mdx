@@ -35,7 +35,7 @@ A look at what `kst sync` actually does: how skills are installed, how MCP confi
    d. For each pack: hash → compare to lock → merge into agent settings if changed
    e. Remove MCP entries no longer in config
 7. Sync plugins
-   a. For each plugin source: decide whether a fetch is needed (the lock pins every plugin, the ref has not moved, and Codex, when it is a target, has every locked plugin -> no network)
+   a. For each plugin source: decide whether a fetch is needed (the lock pins every plugin and the ref has not moved -> no network; drift in a tool's settings or in Codex never needs one)
    b. Materialize (download if remote) only when a fetch is needed, and read the marketplace name and plugins from .claude-plugin/marketplace.json
    c. For each plugin: hash -> compare to lock -> declare the marketplace and enable the plugin in each tool's settings if changed or missing; for Codex, run codex plugin marketplace add and codex plugin add unless config.toml and the plugin cache show it installed
    d. Remove plugin keys and marketplace entries no longer in config (codex plugin remove and codex plugin marketplace remove for Codex)
