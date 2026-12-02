@@ -147,18 +147,18 @@ plugin by the time the sync finishes.
 These skip Codex with a warning in the sync report (`warnings` in `--json`) and leave the exit code
 alone:
 
-- `codex` is not on PATH (one warning per run)
+- No `codex` on PATH (one warning per run)
 - A git source with `sub-dir:`, since Codex reads a marketplace only at the repository root
 - A plugin selected by `plugins: "*"` whose marketplace entry has a `source` Codex cannot load. Codex
   loads a plain path and the `local`, `url`, `git-subdir`, and `npm` sources, and skips Claude's
   `github`
-- `kst sync --locked` when Codex needs an install, since `marketplace add` and `plugin add` can reach
-  the network. Removals still run
+- A `kst sync --locked` run when Codex needs an install, since `marketplace add` and `plugin add` can
+  reach the network. Removals still run
 
 These are reported broken and make the sync exit non-zero:
 
-- A plugin named in a list whose entry Codex cannot load. It is still enabled in Claude Code and
-  Copilot CLI; only Codex is broken
+- A plugin named in a list whose entry Codex cannot load, when `codex` is on PATH. It is still enabled
+  in Claude Code and Copilot CLI; only Codex is broken
 - A `codex` command that fails, with Codex's stderr in the message. A Codex older than 0.138.0 fails
   here
 - A marketplace of the same name that Codex already has from a different source
@@ -228,8 +228,8 @@ flipped, so the plugin is
 reported broken (``turned off by hand in <path>``) until you change or remove the key.
 
 Codex gets the same treatment. A plugin already installed and enabled in Codex is used as is and
-never recorded, so pruning never removes it, and the same goes for a marketplace Codex already has
-from the same source and ref. Codex refuses to add a marketplace whose name it already has from
+never claimed (the lock never records Codex for it), so pruning never removes it from Codex, and a
+marketplace Codex already has from the same source and ref is used but never recorded. Codex refuses to add a marketplace whose name it already has from
 another source, so those plugins are reported broken. A plugin with `enabled = false` in
 `config.toml` before Kasetto installed it is reported broken and stays off, because `codex plugin
 add` would turn it back on.
@@ -296,8 +296,8 @@ network, so `--locked` only warns. To turn a plugin off for good, remove it from
   `source`, so the tool's clone does not move on its own. Claude Code also keeps a cached plugin
   until its manifest `version` changes. The Copilot CLI ignores `autoUpdate` in a repository
   settings file. Codex is the exception: when a sync brings new content for a plugin (a new `ref`, or
-  `kst sync --update` on a branch that moved), Kasetto re-points or upgrades the Codex marketplace and
-  installs the plugin again
+  `kst sync --update` on a branch that moved), Kasetto re-points or upgrades a git marketplace it
+  added to Codex and installs the plugin again
 - **Project scope.** Claude Code applies a project `.claude/settings.json` only after you accept the
   folder's trust dialog, and silently ignores it in an untrusted folder. A plugin that lives inside
   the marketplace repository (pstack) then loads, but a plugin whose marketplace entry points at

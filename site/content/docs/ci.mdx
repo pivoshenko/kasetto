@@ -21,7 +21,7 @@ If you commit `kasetto.lock` (recommended for teams, see [Cookbook](/docs/cookbo
 kst sync --locked
 ```
 
-`--locked` (alias `--frozen`) errors if the config needs something the lock can't satisfy, so a stale or out-of-sync lock fails the build instead of drifting. It still repairs tampered destinations locally, but never resolves moving refs or downloads new content.
+`--locked` (alias `--frozen`) errors if the config needs something the lock can't satisfy, so a stale or out-of-sync lock fails the build instead of drifting. It still repairs tampered destinations locally, but never resolves moving refs or downloads new content. Codex plugin installs, which can reach the network, are skipped with a warning, so a fresh runner gets them only from a sync without `--locked`.
 
 ### Validate Without Writing
 
