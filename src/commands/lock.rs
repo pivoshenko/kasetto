@@ -246,7 +246,11 @@ fn refresh_asset_revisions(lock: &mut LockFile, cfg: &Config) {
             // of trusting a pin whose content it never saw
             if asset.source_revision != *rev {
                 asset.source_revision = rev.clone();
-                asset.hash.clear();
+                // A Codex marketplace's hash is the table Codex wrote, which
+                // proves Kasetto added it, not content a fetch would refresh
+                if asset.kind != "codex-marketplace" {
+                    asset.hash.clear();
+                }
             }
         }
     }
@@ -520,6 +524,11 @@ agents:
                 "plugin-marketplace",
                 "m",
             ),
+            (
+                "codex-marketplace::https://example.com/plugins",
+                "codex-marketplace",
+                "m",
+            ),
         ] {
             lock.save_tracked_asset(
                 id,
@@ -537,6 +546,13 @@ agents:
         refresh_asset_revisions(&mut lock, &cfg);
         for a in lock.assets.values() {
             assert_eq!(a.source_revision, "ref:v2");
+            // The Codex marketplace hash proves ownership, so it survives the repin
+            assert_eq!(
+                a.hash.is_empty(),
+                a.kind != "codex-marketplace",
+                "{}",
+                a.kind
+            );
         }
         assert_eq!(configured_source_count(&cfg), 1);
     }
