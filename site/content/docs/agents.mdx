@@ -86,8 +86,9 @@ and `.pi/mcp.json` per project, using the same `mcpServers` shape as Claude Code
 
 `plugins` are not files Kasetto writes into these directories. Kasetto declares the marketplace and
 enables the plugin in a settings file that only Claude Code (`.claude/settings.json`) and Copilot CLI
-(`.copilot/settings.json`, or `.github/copilot/settings.json` in a project) read; see
-[Plugins](/docs/plugins#supported-tools).
+(`.copilot/settings.json`, or `.github/copilot/settings.json` in a project) read. For Codex, in
+global scope only, it runs the `codex plugin` CLI, which records the plugin in
+`$CODEX_HOME/config.toml`; see [Plugins](/docs/plugins#supported-tools).
 
 ## Custom Paths
 

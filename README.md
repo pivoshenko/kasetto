@@ -35,7 +35,7 @@ Kasetto is a **community-first** project that solves a different problem: **decl
 - **Enterprise & private repositories**: pull from GitHub, GitLab, Bitbucket, Codeberg, Gitea, and self-hosted instances, public or private. Onboard a new engineer with one command; everyone gets the same environment, zero drift
 - **Agent-agnostic**: use Claude Code, Cursor, Codex, Windsurf, Copilot, Gemini CLI, or [any supported agent](#supported-agents), and switch without rebuilding your setup. The environment belongs to you and your team, not to one editor
 - **Skills, Commands, Subagents, MCPs & Instructions**: five asset kinds from one source, instruction files and subagents included (`CLAUDE.md`, `.cursor/rules`, `AGENTS.md`, `.claude/agents`, ...). Everything is transformed into each agent's native format, and auto-merged. Distribute instructions, tools, and prompts by sharing a repository link
-- **Plugins**: enable plugins from any Claude Code plugin marketplace in Claude Code and Copilot CLI. Kasetto copies no plugin files: it declares the marketplace and enables the plugin in the tool's settings, the tool installs it itself, and the lock records exactly what Kasetto wrote
+- **Plugins**: enable plugins from any Claude Code plugin marketplace in Claude Code, Copilot CLI, and Codex. Kasetto copies no plugin files: it declares the marketplace and enables the plugin in the tool's settings (for Codex, it runs the `codex plugin` CLI), the tool installs it itself, and the lock records exactly what Kasetto wrote
 - **Secrets management**: put `${kst_...}` placeholders in your configs instead of real tokens. At sync time Kasetto pulls the value from your environment, a credentials file, or a secret manager you already use (1Password, Vault, AWS, GCP, Azure, KeePassXC, pass, macOS Keychain) and injects it into the agent's settings only
 - **Speed**: built in Rust. It hashes content and diffs a lock file so only what changed gets touched, and full syncs finish in seconds
 - **Universal**: one static binary for macOS, Linux, and Windows. Install as `kasetto`, run as `kst`. CI-friendly with `--json` output and real exit codes
@@ -299,7 +299,7 @@ Set the `agent` field and Kasetto figures out where to put things.
 Pi's preset syncs skills, prompt templates, `AGENTS.md`, and MCPs (`~/.pi/agent/mcp.json`
 globally, `.pi/mcp.json` per project).
 
-Subagents install into 14 of these agents, in each one's own format; see the [subagents docs](https://kasetto.dev/docs/subagents) for the per-agent table. Plugins are enabled only in Claude Code and GitHub Copilot CLI, the two that install marketplace plugins from their settings; see the [plugins docs](https://kasetto.dev/docs/plugins).
+Subagents install into 14 of these agents, in each one's own format; see the [subagents docs](https://kasetto.dev/docs/subagents) for the per-agent table. Plugins are enabled in Claude Code and GitHub Copilot CLI, the two that install marketplace plugins from their settings, and installed in Codex at global scope through its `codex plugin` CLI; see the [plugins docs](https://kasetto.dev/docs/plugins).
 
 Don't see your agent? Use the `destination` field to point at any path.
 

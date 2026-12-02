@@ -18,7 +18,7 @@ During `kst sync`, Kasetto may:
 - **Install/update skills** by copying skill directories into the chosen destination path
 - **Remove skills** that are no longer in your config (for the selected scope)
 - **Merge MCPs** into agent-native settings files (additive merge; existing servers are preserved, except a kasetto-managed server replaced by `--update`)
-- **Enable plugins** by declaring a marketplace and enabling plugins in Claude Code and Copilot CLI settings files. The tool, not Kasetto, then clones and installs the plugin
+- **Enable plugins** by declaring a marketplace and enabling plugins in Claude Code and Copilot CLI settings files. The tool, not Kasetto, then clones and installs the plugin. For Codex, Kasetto runs the `codex` CLI found on PATH (`codex plugin marketplace add`, `codex plugin add`), and Codex clones and installs the plugin under `$CODEX_HOME`
 - **Write the lock file** for the selected scope
 
 Kasetto is designed around a "tracked-only" principle:
@@ -52,7 +52,7 @@ Treat a clean audit as a signal, not a guarantee. The audit only reads public en
 ## What Kasetto Does Not Do
 
 - It does not run skill code
-- It does not fetch, install, or run plugins. It only enables them; Claude Code or the Copilot CLI installs them at its next session start
+- It does not install or run plugins itself. It enables them for Claude Code or the Copilot CLI, which installs them at its next session start, and asks the `codex` CLI to install them in Codex
 - It does not overwrite MCP entries it didn't install (only a Kasetto-managed server is replaced, and only under `--update`)
 - It does not write a credentials file. It can optionally *read* one for [secret injection](/docs/secrets)
 
@@ -83,6 +83,6 @@ This means a private config hosted on a git provider can be accessed by setting 
 
 ## Practical Recommendations
 
-- Prefer pinning remote sources to immutable refs (`ref: v1.2.3` or a commit SHA) for stable rollouts. For a plugin source, use a tag: Kasetto writes `ref` into the tool's settings as is, and Claude Code before 2.1.324 cannot load a marketplace pinned to a commit SHA
+- Prefer pinning remote sources to immutable refs (`ref: v1.2.3` or a commit SHA) for stable rollouts. For a plugin source, use a tag: Kasetto writes `ref` into the tool's settings (and passes it to Codex) as is, and Claude Code before 2.1.324 cannot load a marketplace pinned to a commit SHA
 - In CI, use `--dry-run` (and ideally `--json`) to validate without writing changes
 - In CI, `kst sync --locked --audit` installs exactly the locked set and fails the job if any skill or MCP is rated high or worse. Add `--fail-on-unverified` to also fail when a verdict could not be fetched (and on any subagent or plugin, which is never verified); on an air-gapped runner every lookup fails, so that flag fails every asset there
