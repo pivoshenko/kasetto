@@ -3075,6 +3075,67 @@ mod tests {
     }
 
     #[test]
+    fn kst_lock_repin_keeps_ownership_of_the_declared_marketplace() {
+        let project = temp_dir("kasetto-lock-repin-proj");
+        let codex = FakeCodex::new(&project);
+        let source = "https://github.com/cursor/plugins";
+        let targets = vec![PluginTarget::Settings {
+            path: project.join(".claude/settings.json"),
+        }];
+        let cfg_at = |r: &str| {
+            let mut s = spec(Path::new(source), names(&["pstack"]));
+            s.git_ref = Some(r.into());
+            codex_cfg(vec![s])
+        };
+        // Hand-built fetched plans, so the test needs no network
+        let plan_at = |cfg: &Config, r: &str, h: &str| Plan {
+            source: source.into(),
+            marketplace: "cursor-plugins".into(),
+            source_value: marketplace_source(&cfg.plugins[0], &project).unwrap(),
+            revision: format!("ref:{r}"),
+            plugins: vec![("pstack@cursor-plugins".into(), Some(h.into()))],
+            codex: None,
+            wildcard: false,
+        };
+        let apply = |cfg: &Config, plan: &Plan, lock: &mut LockFile| {
+            let mut leg = CodexLeg {
+                config: None,
+                runner: &codex,
+                available: None,
+                warnings: Vec::new(),
+            };
+            let mut summary = Summary::default();
+            let mut actions = Vec::new();
+            apply_plan(
+                &ctx(cfg, &project, false, false),
+                lock,
+                &mut summary,
+                &mut actions,
+                &targets,
+                plan,
+                &mut leg,
+            )
+            .unwrap();
+            summary
+        };
+        let mut lock = LockFile::default();
+        let v1 = cfg_at("v1");
+        apply(&v1, &plan_at(&v1, "v1", "h1"), &mut lock);
+
+        let v2 = cfg_at("v2");
+        crate::commands::lock::refresh_asset_revisions(&mut lock, &v2);
+        let s = apply(&v2, &plan_at(&v2, "v2", "h2"), &mut lock);
+
+        assert_eq!((s.updated, s.broken), (1, 0));
+        assert_eq!(
+            settings(&project.join(".claude/settings.json"))["extraKnownMarketplaces"]["cursor-plugins"]
+                ["source"]["ref"],
+            "v2"
+        );
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
     fn codex_upgrades_an_owned_git_marketplace_before_installing_new_content() {
         let project = temp_dir("kasetto-codex-upgrade-proj");
         let codex = FakeCodex::new(&project);

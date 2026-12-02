@@ -222,7 +222,7 @@ fn configured_source_count(cfg: &Config) -> usize {
 /// Refresh the resolved revision pin on already-tracked MCP, command,
 /// instruction, agent, and plugin assets to match the current config. No content hash is
 /// recomputed (see module docs).
-fn refresh_asset_revisions(lock: &mut LockFile, cfg: &Config) {
+pub(crate) fn refresh_asset_revisions(lock: &mut LockFile, cfg: &Config) {
     let mut rev_by_source: HashMap<String, String> = HashMap::new();
     for m in cfg.mcps.iter().filter_map(McpSpec::as_source) {
         rev_by_source.insert(m.source.clone(), m.as_source_spec().expected_revision());
