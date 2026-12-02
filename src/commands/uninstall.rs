@@ -76,7 +76,7 @@ pub(crate) fn run(yes: bool) -> Result<()> {
     }
     if counts.plugin_files > 0 {
         print_check(&format!(
-            "plugins removed from {} settings files (Claude Code keeps its own clone and cache)",
+            "plugins removed from {} settings files (Claude Code keeps its own clone and cache; Codex uninstalls)",
             counts.plugin_files
         ));
     }

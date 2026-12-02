@@ -503,7 +503,7 @@ fn collect_warnings(
             ));
             out.push(match scope {
                 Scope::Project => "project plugins apply after each user trusts the folder; Claude Code fetches an external-source plugin from a committed settings file only after each user installs it".to_string(),
-                Scope::Global => "each tool installs enabled plugins at its next session start (`/reload-plugins` in an open Claude Code session)".to_string(),
+                Scope::Global => "Claude Code and Copilot CLI install enabled plugins at their next session start (`/reload-plugins` in an open Claude Code session); Codex installs them during the sync".to_string(),
             });
         }
     }
