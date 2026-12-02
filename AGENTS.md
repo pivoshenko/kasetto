@@ -4,7 +4,8 @@ Kasetto is a declarative AI agent environment manager written in Rust: a user de
 commands, subagents, MCP servers, and instruction files in a `kasetto.yaml`, and `kst sync` pulls them from git
 forges, transforms them into each agent's native format, installs them, and records exactly what was
 installed in `kasetto.lock`. Its `plugins:` section is the exception that installs nothing: it enables
-Claude Code marketplace plugins in the tool's settings and leaves the install to the tool. The repository is
+Claude Code marketplace plugins in the tool's settings and leaves the install to the tool (for Codex it
+shells out to the `codex plugin` CLI, which installs). The repository is
 one Rust crate at the root shipping two binaries (`kasetto` and its short alias `kst`, both calling
 `kasetto::run()`) plus the documentation site at `site/`.
 
@@ -138,19 +139,26 @@ to avoid reading as the `model::Agent` registry. A format a tool cannot fully ca
 warns, because the strict loaders (Gemini CLI, Codex, OpenHands) reject a whole definition over one
 unknown key.
 
-**Plugins.** `commands/sync/plugins.rs` is the one sync leg that installs no files: it reads
+**Plugins.** `commands/sync/plugins.rs` is the one sync leg that installs no files itself: it reads
 `.claude-plugin/marketplace.json` for the marketplace name (never the URL: `cursor/plugins` is
 `cursor-plugins`), declares it under `extraKnownMarketplaces`, and sets `enabledPlugins["plugin@marketplace"]`
 in the settings file from `Agent::plugins_global_target` / `plugins_project_target`; the tool clones and
 installs at its next session start. `src/plugins/` holds the parsing and the key-level settings merge.
 Copilot CLI reads the same two keys with the same shape, so `claude-code` and `github-copilot` share one
-writer and every other agent returns `None`. Two lock kinds back it: `plugin` (each enabled key, with
-every settings file it went into) and `plugin-marketplace` (only an entry Kasetto declared, hashed by
-its `source` object), so pruning removes a marketplace only while its source still hashes to what
-Kasetto wrote and a hand-declared marketplace with the same source is used but never recorded; an
-`enabledPlugins` key the user set first gets the same treatment, so a hand `false` is never flipped. `ref` is
-never a SHA (see Never). Removing the keys only disables a plugin; Claude Code keeps its clone and
-cache.
+writer (`PluginTarget::Settings`). Codex is `PluginTarget::Codex`, global scope only:
+`src/plugins/codex.rs` runs `codex plugin marketplace add` / `codex plugin add` behind the `CodexRunner`
+trait (tests inject a fake; none spawns a process) and reads `$CODEX_HOME/config.toml` plus the plugin
+cache back, so an unchanged sync spawns nothing. `codex` missing, a git `sub-dir:`, a wildcard entry
+Codex cannot load, and `--locked` are warnings; a failed command or conflict is broken. Every other
+agent returns `None`. Three lock kinds back it: `plugin` (each enabled key, with every settings file it
+went into, plus the Codex `config.toml` when Kasetto installed it there), `plugin-marketplace` (only an
+entry Kasetto declared, hashed by its `source` object), and `codex-marketplace` (only a marketplace
+Kasetto's `marketplace add` created, hashed by the table Codex wrote), so pruning removes a marketplace
+only while its source still hashes to what Kasetto wrote and a hand-declared marketplace with the same
+source is used but never recorded; an `enabledPlugins` key the user set first gets the same treatment,
+so a hand `false` is never flipped. `ref` is never a SHA (see Never). Removing the keys only disables a
+plugin; Claude Code keeps its clone and cache. Codex prune and clean run `codex plugin remove`, a real
+uninstall.
 
 **Config and scope.** Scope resolution is CLI override > config `scope:` > `Global`, and
 `fsops::resolve_destinations` turns (config, scope) into the concrete skills dirs, an explicit
