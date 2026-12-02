@@ -58,7 +58,7 @@ pub(crate) fn run(
         .collect();
     // Plugins before marketplaces, so a plugin is never left enabled against a
     // marketplace that is already gone
-    let plugin_assets: Vec<PluginAsset> = ["plugin", "plugin-marketplace"]
+    let plugin_assets: Vec<PluginAsset> = ["plugin", "plugin-marketplace", "codex-marketplace"]
         .iter()
         .flat_map(|kind| {
             lock.assets
@@ -66,7 +66,7 @@ pub(crate) fn run(
                 .filter(move |(_, a)| a.kind == *kind)
                 .map(|(id, a)| PluginAsset {
                     id: id.clone(),
-                    marketplace: *kind == "plugin-marketplace",
+                    kind,
                     name: a.name.clone(),
                     hash: a.hash.clone(),
                     destination: a.destination.clone(),
@@ -78,7 +78,7 @@ pub(crate) fn run(
     let mcps_count = mcp_assets.len();
     let commands_count = command_assets.len();
     let agents_count = agent_assets.len();
-    let plugins_count = plugin_assets.iter().filter(|p| !p.marketplace).count();
+    let plugins_count = plugin_assets.iter().filter(|p| p.kind == "plugin").count();
     let instructions_count = instruction_meta.len();
 
     // `clear_all` empties the lock before the tree renders it
@@ -162,10 +162,11 @@ pub(crate) fn run(
     Ok(())
 }
 
-/// A `plugin` or `plugin-marketplace` lock entry, snapshotted before the lock is cleared.
+/// A `plugin`, `plugin-marketplace` or `codex-marketplace` lock entry,
+/// snapshotted before the lock is cleared.
 struct PluginAsset {
     id: String,
-    marketplace: bool,
+    kind: &'static str,
     name: String,
     hash: String,
     destination: String,
@@ -208,16 +209,19 @@ fn apply_removals(
     }
 
     // Only the keys Kasetto wrote come out of each settings file. Claude Code keeps its
-    // own clone and cache under ~/.claude/plugins/, which clean leaves alone
+    // own clone and cache under ~/.claude/plugins/, which clean leaves alone. Codex
+    // uninstalls through its CLI, which also deletes its cache
     let mut kept = Vec::new();
     for plugin in plugin_assets {
         for p in plugin.destination.split(',').filter(|s| !s.is_empty()) {
             let path = resolve_dest(p, &root);
-            let done = if plugin.marketplace {
-                crate::plugins::remove_marketplace(&path, &plugin.name, &plugin.hash).map(|_| ())
-            } else {
-                crate::plugins::remove_plugin(&path, &plugin.name)
-            };
+            let done = crate::plugins::remove_locked(
+                plugin.kind,
+                &path,
+                &plugin.name,
+                &plugin.hash,
+                &crate::plugins::codex::SystemCodex,
+            );
             if let Err(e) = done {
                 kept.push((
                     plugin.id.clone(),
@@ -568,14 +572,14 @@ mod tests {
         let assets = [
             PluginAsset {
                 id: "id-1".into(),
-                marketplace: true,
+                kind: "plugin-marketplace",
                 name: "market".into(),
                 hash,
                 destination: ".claude/settings.json".into(),
             },
             PluginAsset {
                 id: "id-2".into(),
-                marketplace: false,
+                kind: "plugin",
                 name: "kit@market".into(),
                 hash: String::new(),
                 destination: ".claude/settings.json".into(),
@@ -616,7 +620,7 @@ mod tests {
         fs::write(&settings, r#"{"enabledPlugins": {"kit@market": true},}"#).unwrap();
         let assets = [PluginAsset {
             id: "plugin::src::kit".into(),
-            marketplace: false,
+            kind: "plugin",
             name: "kit@market".into(),
             hash: String::new(),
             destination: ".claude/settings.json".into(),
@@ -657,14 +661,14 @@ mod tests {
         let assets = [
             PluginAsset {
                 id: "id-3".into(),
-                marketplace: true,
+                kind: "plugin-marketplace",
                 name: "market".into(),
                 hash: crate::plugins::source_hash(&ours),
                 destination: ".claude/settings.json".into(),
             },
             PluginAsset {
                 id: "id-4".into(),
-                marketplace: false,
+                kind: "plugin",
                 name: "kit@market".into(),
                 hash: String::new(),
                 destination: ".claude/settings.json".into(),
