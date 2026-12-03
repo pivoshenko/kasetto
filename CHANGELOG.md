@@ -2,13 +2,50 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.14.0] - 2026-12-03
+
+### Bug fixes
+
+- **sync**: Run codex against the home a lock entry recorded
+- **sync**: Judge codex loadability from its own marketplace copy
+- **lock**: Keep a plugin marketplace hash when kst lock repins its ref
+- **doctor**: Say codex installs plugins during sync, not at session start
+- **sync**: Keep a plugin codex cannot load enabled for the other tools
+- **sync**: Retry codex installs that failed and re-add a lost marketplace
+- **sync**: Let --locked install pinned local-path sources
+- **config**: Fail instead of falling back to global scope on an unloadable config
+- **doctor**: Mark untracked entries advisory instead of failed
+- **cli**: Drop forced color from help so pipes and NO_COLOR get plain text
+- **cli**: Honor NO_COLOR in the add and remove --no-sync tips
+
+### Documentation
+
+- **plugins**: Qualify codex ownership, upgrades and locked runs
+- **plugins**: Document codex as a plugin target
+
+### Features
+
+- **doctor**: Treat codex as a global plugin target and check its drift
+- **clean**: Uninstall codex plugins and marketplaces kasetto added
+- **sync**: Install plugins in codex through its cli
+- **site**: Add daily and weekly series to stats endpoint
+
+### Performance
+
+- **site**: Cache stats reads for an hour
+
+### Refactor
+
+- **model**: Turn PluginTarget into an enum
+
+### Testing
+
+- **sync**: Pin the real plugin hash in the codex --locked test
+- **sync**: Cover a sync after kst lock repins a marketplace ref
+- **sync**: Cover --locked install and drift for local sources
+- **config**: Cover resolve_scope with an unloadable default config
+
 ## [3.13.3] - 2026-11-28
-
-### CI/CD
-
-- Run release build steps under bash on every runner
-
-## [3.13.2] - 2026-11-28
 
 ### Bug fixes
 
@@ -26,6 +63,7 @@ All notable changes to this project will be documented in this file.
 
 ### CI/CD
 
+- Run release build steps under bash on every runner
 - Harden workflows and add zizmor audit job
 
 ### Documentation
@@ -42,6 +80,7 @@ All notable changes to this project will be documented in this file.
 
 ### Release
 
+- V3.13.3
 - V3.13.2
 
 ## [3.13.1] - 2026-11-20
