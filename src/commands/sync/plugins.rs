@@ -90,16 +90,21 @@ impl CodexLeg<'_> {
         }
     }
 
+    /// A `codex` call against this run's Codex target, whose failure becomes a
+    /// broken row.
+    fn run(&self, args: &[&str]) -> std::result::Result<String, String> {
+        let config = self
+            .config
+            .as_deref()
+            .ok_or("no Codex target in this scope")?;
+        self.runner.run(config, args).map_err(|e| e.to_string())
+    }
+
     fn warn(&mut self, msg: String) {
         if !self.warnings.contains(&msg) {
             self.warnings.push(msg);
         }
     }
-}
-
-/// A `codex` call whose failure becomes a broken row.
-fn codex_run(runner: &dyn CodexRunner, args: &[&str]) -> std::result::Result<String, String> {
-    runner.run(args).map_err(|e| e.to_string())
 }
 
 /// Declare marketplaces and enable plugins so every plugin target matches the
@@ -875,7 +880,7 @@ fn apply_plan(
                         }
                         continue;
                     }
-                    match codex_run(codex.runner, &["plugin", "add", id, "--json"]) {
+                    match codex.run(&["plugin", "add", id, "--json"]) {
                         Ok(_) => {
                             codex_done.insert(id);
                         }
@@ -1021,20 +1026,19 @@ fn codex_marketplace(
     let (Some(src), Some(config)) = (&plan.codex, &codex.config) else {
         return Ok(());
     };
-    let runner = codex.runner;
     let id = codex_marketplace_asset_id(&plan.source);
     if let Some(m) = owned.filter(|m| m.repoint) {
-        codex_run(runner, &["plugin", "marketplace", "remove", &m.name])?;
+        codex.run(&["plugin", "marketplace", "remove", &m.name])?;
         lock.remove_tracked_asset(&id);
     }
     let mut args = vec!["plugin", "marketplace", "add"];
     args.extend(src.args.iter().map(String::as_str));
     args.push("--json");
-    let added = parse_marketplace_added(&codex_run(runner, &args)?).map_err(|e| e.to_string())?;
+    let added = parse_marketplace_added(&codex.run(&args)?).map_err(|e| e.to_string())?;
     if added.marketplace_name != plan.marketplace {
         // Not what the config asked for, so a marketplace Kasetto just added comes back out
         if !added.already_added {
-            let _ = runner.run(&["plugin", "marketplace", "remove", &added.marketplace_name]);
+            let _ = codex.run(&["plugin", "marketplace", "remove", &added.marketplace_name]);
         }
         return Err(format!(
             "Codex reads this source's marketplace as `{}`, not `{}` (it reads .agents/plugins/marketplace.json first); Kasetto installs nothing in Codex from it",
@@ -1064,10 +1068,7 @@ fn codex_marketplace(
             },
         );
     } else if upgrade && src.git && owned.is_some() {
-        codex_run(
-            runner,
-            &["plugin", "marketplace", "upgrade", &plan.marketplace],
-        )?;
+        codex.run(&["plugin", "marketplace", "upgrade", &plan.marketplace])?;
     }
     Ok(())
 }
@@ -1887,18 +1888,7 @@ mod tests {
         }
 
         fn doc(&self) -> toml::Table {
-            fs::read_to_string(self.config())
-                .map(|t| toml::from_str(&t).unwrap())
-                .unwrap_or_default()
-        }
-
-        fn save(&self, doc: &toml::Table) {
-            write(&self.config(), &toml::to_string(doc).unwrap());
-        }
-
-        /// Where Codex keeps its clone of a git marketplace.
-        fn clone_dir(&self, name: &str) -> PathBuf {
-            self.home.join(".tmp/marketplaces").join(name)
+            read_doc(&self.config())
         }
 
         fn table<'d>(doc: &'d mut toml::Table, key: &str) -> &'d mut toml::Table {
@@ -1909,12 +1899,18 @@ mod tests {
         }
     }
 
+    fn read_doc(config: &Path) -> toml::Table {
+        fs::read_to_string(config)
+            .map(|t| toml::from_str(&t).unwrap())
+            .unwrap_or_default()
+    }
+
     impl CodexRunner for FakeCodex {
         fn available(&self) -> bool {
             self.available
         }
 
-        fn run(&self, args: &[&str]) -> std::result::Result<String, RunError> {
+        fn run(&self, config: &Path, args: &[&str]) -> std::result::Result<String, RunError> {
             if !self.available {
                 return Err(RunError::Missing);
             }
@@ -1925,7 +1921,9 @@ mod tests {
             {
                 return Err(RunError::Failed(format!("`codex {line}` failed: boom")));
             }
-            let mut doc = self.doc();
+            // Acts on the home it is pointed at, as `CODEX_HOME` makes real Codex do
+            let home = config.parent().unwrap();
+            let mut doc = read_doc(config);
             match args {
                 ["plugin", "marketplace", "add", source, rest @ ..] => {
                     let git_ref = rest
@@ -1972,11 +1970,12 @@ mod tests {
                     };
                     let git = source_type == "git";
                     markets.insert(name.clone(), entry.into());
-                    self.save(&doc);
+                    write(config, &toml::to_string(&doc).unwrap());
                     if git && !already {
                         write(
-                            &self
-                                .clone_dir(&name)
+                            &home
+                                .join(".tmp/marketplaces")
+                                .join(&name)
                                 .join(".claude-plugin/marketplace.json"),
                             &self.git_manifest,
                         );
@@ -1998,8 +1997,8 @@ mod tests {
                     if markets.is_empty() {
                         doc.remove("marketplaces");
                     }
-                    self.save(&doc);
-                    let _ = fs::remove_dir_all(self.clone_dir(name));
+                    write(config, &toml::to_string(&doc).unwrap());
+                    let _ = fs::remove_dir_all(home.join(".tmp/marketplaces").join(name));
                     Ok(String::new())
                 }
                 ["plugin", "marketplace", "upgrade", _] => Ok(String::new()),
@@ -2013,10 +2012,9 @@ mod tests {
                     let mut entry = toml::Table::new();
                     entry.insert("enabled".into(), true.into());
                     Self::table(&mut doc, "plugins").insert(id.to_string(), entry.into());
-                    self.save(&doc);
+                    write(config, &toml::to_string(&doc).unwrap());
                     fs::create_dir_all(
-                        self.home
-                            .join("plugins/cache")
+                        home.join("plugins/cache")
                             .join(market)
                             .join(plugin)
                             .join("local"),
@@ -2031,10 +2029,9 @@ mod tests {
                     if plugins.is_empty() {
                         doc.remove("plugins");
                     }
-                    self.save(&doc);
-                    let _ = fs::remove_dir_all(
-                        self.home.join("plugins/cache").join(market).join(plugin),
-                    );
+                    write(config, &toml::to_string(&doc).unwrap());
+                    let _ =
+                        fs::remove_dir_all(home.join("plugins/cache").join(market).join(plugin));
                     Ok(String::new())
                 }
                 _ => panic!("unexpected codex call: {args:?}"),
@@ -2314,18 +2311,24 @@ mod tests {
         let source = "https://github.com/cursor/plugins";
         // What an earlier sync at `v1` left behind
         codex
-            .run(&[
-                "plugin",
-                "marketplace",
-                "add",
-                source,
-                "--ref",
-                "v1",
-                "--json",
-            ])
+            .run(
+                &codex.config(),
+                &[
+                    "plugin",
+                    "marketplace",
+                    "add",
+                    source,
+                    "--ref",
+                    "v1",
+                    "--json",
+                ],
+            )
             .unwrap();
         codex
-            .run(&["plugin", "add", "pstack@cursor-plugins", "--json"])
+            .run(
+                &codex.config(),
+                &["plugin", "add", "pstack@cursor-plugins", "--json"],
+            )
             .unwrap();
         codex.calls.borrow_mut().clear();
         let mut lock = locked_pstack(source, "ref:v2", "codex/config.toml");
@@ -2426,13 +2429,114 @@ mod tests {
     }
 
     #[test]
+    fn codex_prune_after_codex_home_moved_cleans_the_recorded_home_only() {
+        let src = market("kasetto-codex-homes");
+        let project = temp_dir("kasetto-codex-homes-proj");
+        let codex = FakeCodex::new(&project);
+        let cfg = codex_cfg(vec![spec(&src, names(&["pstack"]))]);
+        let mut lock = LockFile::default();
+        run_codex(
+            &cfg,
+            &project,
+            &mut lock,
+            &codex_only(&codex),
+            &codex,
+            false,
+            false,
+        );
+        // The user's own install of the same plugin in the home `$CODEX_HOME` now names
+        let other = project.join("codex-b/config.toml");
+        let path = src.to_string_lossy().to_string();
+        codex
+            .run(&other, &["plugin", "marketplace", "add", &path, "--json"])
+            .unwrap();
+        codex
+            .run(
+                &other,
+                &["plugin", "add", "pstack@cursor-plugins", "--json"],
+            )
+            .unwrap();
+        let moved = vec![PluginTarget::Codex {
+            config: other.clone(),
+        }];
+
+        run_codex(
+            &codex_cfg(Vec::new()),
+            &project,
+            &mut lock,
+            &moved,
+            &codex,
+            false,
+            false,
+        );
+        assert!(lock.assets.is_empty());
+        assert!(codex.doc().is_empty());
+        assert!(
+            !project
+                .join("codex/plugins/cache/cursor-plugins/pstack")
+                .exists()
+        );
+        let theirs = read_doc(&other);
+        assert!(theirs["plugins"].get("pstack@cursor-plugins").is_some());
+        assert!(
+            codex::marketplace_table(&other, "cursor-plugins")
+                .unwrap()
+                .is_some()
+        );
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn codex_prune_skips_a_recorded_home_that_is_gone() {
+        let src = market("kasetto-codex-gone");
+        let project = temp_dir("kasetto-codex-gone-proj");
+        let codex = FakeCodex::new(&project);
+        let cfg = codex_cfg(vec![spec(&src, names(&["pstack"]))]);
+        let mut lock = LockFile::default();
+        run_codex(
+            &cfg,
+            &project,
+            &mut lock,
+            &codex_only(&codex),
+            &codex,
+            false,
+            false,
+        );
+        fs::remove_dir_all(&codex.home).unwrap();
+        codex.calls.borrow_mut().clear();
+        let moved = vec![PluginTarget::Codex {
+            config: project.join("codex-b/config.toml"),
+        }];
+
+        let o = run_codex(
+            &codex_cfg(Vec::new()),
+            &project,
+            &mut lock,
+            &moved,
+            &codex,
+            false,
+            false,
+        );
+        assert!(codex.calls().is_empty());
+        assert_eq!(o.summary.broken, 0);
+        assert!(lock.assets.is_empty());
+        assert!(!codex.home.exists());
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
     fn codex_hand_added_marketplace_is_used_but_never_removed() {
         let src = market("kasetto-codex-handmp");
         let project = temp_dir("kasetto-codex-handmp-proj");
         let codex = FakeCodex::new(&project);
         let path = src.to_string_lossy().to_string();
         codex
-            .run(&["plugin", "marketplace", "add", &path, "--json"])
+            .run(
+                &codex.config(),
+                &["plugin", "marketplace", "add", &path, "--json"],
+            )
             .unwrap();
         codex.calls.borrow_mut().clear();
         let cfg = codex_cfg(vec![spec(&src, names(&["pstack"]))]);
@@ -2997,18 +3101,24 @@ mod tests {
         let codex = FakeCodex::new(&project);
         let source = "https://github.com/cursor/plugins";
         codex
-            .run(&[
-                "plugin",
-                "marketplace",
-                "add",
-                source,
-                "--ref",
-                "v1",
-                "--json",
-            ])
+            .run(
+                &codex.config(),
+                &[
+                    "plugin",
+                    "marketplace",
+                    "add",
+                    source,
+                    "--ref",
+                    "v1",
+                    "--json",
+                ],
+            )
             .unwrap();
         codex
-            .run(&["plugin", "add", "pstack@cursor-plugins", "--json"])
+            .run(
+                &codex.config(),
+                &["plugin", "add", "pstack@cursor-plugins", "--json"],
+            )
             .unwrap();
         codex.calls.borrow_mut().clear();
         let mut lock = locked_pstack(source, "ref:v2", "codex/config.toml");
@@ -3141,10 +3251,16 @@ mod tests {
         let codex = FakeCodex::new(&project);
         let source = "https://github.com/cursor/plugins";
         codex
-            .run(&["plugin", "marketplace", "add", source, "--json"])
+            .run(
+                &codex.config(),
+                &["plugin", "marketplace", "add", source, "--json"],
+            )
             .unwrap();
         codex
-            .run(&["plugin", "add", "pstack@cursor-plugins", "--json"])
+            .run(
+                &codex.config(),
+                &["plugin", "add", "pstack@cursor-plugins", "--json"],
+            )
             .unwrap();
         codex.calls.borrow_mut().clear();
         let mut lock = locked_pstack(source, "branch:main", "codex/config.toml");
