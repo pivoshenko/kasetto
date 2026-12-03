@@ -30,7 +30,7 @@ use clap::builder::styling::{Effects, RgbColor, Style, Styles};
 pub(crate) const ACCENT: &str = "\x1b[1m";
 
 /// Amber `#e8a94d`. Help headers/literals, section headers, `Updated` /
-/// `Would ...` verbs, `warning:` prefix, banner subtitle, spinner glyph,
+/// `Would ...` verbs, `warning:` prefix, `!` advisory glyph, banner subtitle, spinner glyph,
 /// `kasetto` lead.
 pub(crate) const ATTENTION: &str = "\x1b[38;2;232;169;77m";
 

@@ -14,7 +14,7 @@ use crate::plugins::{declared_source_hash, marketplace_source, plugin_enabled, s
 use crate::profile::{format_updated_ago, list_color_enabled};
 use crate::state::load_runtime_state;
 use crate::ui::{
-    print_check, print_dir_row, print_doctor_head, print_doctor_kv, print_json,
+    print_advisory, print_check, print_dir_row, print_doctor_head, print_doctor_kv, print_json,
     print_section_header, relativize_home,
 };
 
@@ -277,7 +277,11 @@ pub(crate) fn run(
             if n_untracked == 1 { "y" } else { "ies" }
         )
     };
-    print_check(output.unmanaged.is_empty(), &untracked_label, !color);
+    if output.unmanaged.is_empty() {
+        print_check(true, &untracked_label, !color);
+    } else {
+        print_advisory(&untracked_label, !color);
+    }
     let dirs_writable = output.command_dirs.iter().filter(|d| d.writable).count();
     let dirs_total = output.command_dirs.len();
     let dirs_label = format!("{dirs_writable} of {dirs_total} command directories writable");
