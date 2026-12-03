@@ -161,7 +161,7 @@ A custom **absolute** `destination:` stays non-portable by design. An absolute p
 | `kst sync --update` (`-u`)         | Re-resolves branch / default-HEAD sources, downloads the latest, and rewrites the pins (hash + revision) in the lock.                |
 | `kst sync --update <name>`         | Updates only the selected entries; everything else is honored from the lock. (Naming one skill re-resolves its whole source.)        |
 | `kst sync --update-local`          | Re-resolves every **local-path** source (a `source:` that is a directory, not a URL) and rewrites its pins, no names needed. Remote sources are untouched. |
-| `kst sync --locked` / `--frozen`   | Strict mode for CI: installs from the lock and **never fetches**. Errors only if the config needs something the lock can't satisfy.  |
+| `kst sync --locked` / `--frozen`   | Strict mode for CI: installs from the lock and **never fetches**. A local-path source is read from disk and must still match its locked hashes. Errors only if the config needs something the lock can't satisfy, or a local-path source changed since the lock. |
 
 A plain `kst sync` always re-hashes the destination contents locally (cheap, no network) and repairs any tampered or missing copy from the lock, but it will not phone home to check whether an upstream branch moved. That is what `--update` is for. `--update` and `--locked` together are contradictory and rejected; so are `--update-local` and `--locked`.
 

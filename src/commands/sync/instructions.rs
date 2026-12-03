@@ -14,8 +14,8 @@ use crate::source::{discover_instructions, materialize_source, resolve_instructi
 use crate::ui::with_spinner_transient;
 
 use super::{
-    StaleEntry, SyncContext, remove_stale as remove_stale_shared, sync_label_with,
-    update_active_for_source,
+    StaleEntry, SyncContext, locked_drift, plan_materialize, remove_stale as remove_stale_shared,
+    sync_label_with, update_active_for_source,
 };
 
 struct PendingInstruction {
@@ -76,19 +76,19 @@ pub(super) fn sync_instructions(
         let update_active = update_active_for_source(ctx, &src.source, &desired_names);
         let fetch = update_active || needs_fetch_instructions(src, &desired_names, lock, &targets);
 
-        if fetch && ctx.locked {
-            summary.failed += 1;
-            actions.push(Action {
-                source: Some(src.source.clone()),
-                skill: None,
-                status: "locked_error".into(),
-                error: Some(
-                    "lock requires a fetch to satisfy this source, but --locked forbids fetching"
-                        .into(),
-                ),
-            });
-            continue;
-        }
+        let fetch = match plan_materialize(ctx, &src.source, fetch) {
+            Ok(fetch) => fetch,
+            Err(msg) => {
+                summary.failed += 1;
+                actions.push(Action {
+                    source: Some(src.source.clone()),
+                    skill: None,
+                    status: "locked_error".into(),
+                    error: Some(msg),
+                });
+                continue;
+            }
+        };
 
         if !fetch {
             let mut first_in_run = true;
@@ -198,6 +198,37 @@ pub(super) fn sync_instructions(
                     "no instructions found in source (expected instructions/*.md or *.mdc)".into(),
                 ),
             });
+        }
+
+        if ctx.locked
+            && let Some(msg) = locked_drift(
+                "instruction",
+                &src.source,
+                &desired_names,
+                &selected
+                    .iter()
+                    .map(|(n, p)| (n.clone(), hash_file(p).unwrap_or_default()))
+                    .collect::<Vec<_>>(),
+                |n| {
+                    lock.get_tracked_asset(
+                        "instructions",
+                        &format!("instructions::{}::{n}", src.source),
+                    )
+                    .map(|(h, _)| h)
+                },
+            )
+        {
+            summary.failed += 1;
+            actions.push(Action {
+                source: Some(src.source.clone()),
+                skill: None,
+                status: "locked_error".into(),
+                error: Some(msg),
+            });
+            if let Some(d) = materialized.cleanup_dir {
+                cleanup_dirs.push(d);
+            }
+            continue;
         }
 
         let mut first_in_run = true;

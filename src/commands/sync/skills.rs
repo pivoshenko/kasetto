@@ -15,7 +15,8 @@ use crate::ui::with_spinner_transient;
 use crate::{model::Summary, state::RuntimeState};
 
 use super::{
-    StaleEntry, SyncContext, SyncMut, remove_stale, sync_label_with, update_active_for_source,
+    StaleEntry, SyncContext, SyncMut, locked_drift, plan_materialize, remove_stale,
+    sync_label_with, update_active_for_source,
 };
 
 /// Lock key for a skill: `<source>::<name>`. Single point of truth so the key
@@ -127,20 +128,10 @@ pub(super) fn sync_skills(ctx: &SyncContext<'_>, sm: &mut SyncMut<'_>) -> Result
         let update_active = update_active_for_source(ctx, &src.source, &desired);
         let fetch = update_active || needs_fetch(ctx, &mut cache, src, &desired, sm.state);
 
-        if fetch && ctx.locked {
-            // --locked must never fetch. If the lock cannot satisfy the config
-            // without a fetch (and local repair is impossible), this is an error
-            plans.push(Plan::LockedError(
-                "lock requires a fetch to satisfy this source, but --locked forbids fetching"
-                    .into(),
-            ));
-            continue;
-        }
-
-        plans.push(if fetch {
-            Plan::Fetch
-        } else {
-            Plan::FromLock(desired)
+        plans.push(match plan_materialize(ctx, &src.source, fetch) {
+            Ok(true) => Plan::Fetch,
+            Ok(false) => Plan::FromLock(desired),
+            Err(msg) => Plan::LockedError(msg),
         });
     }
 
@@ -250,27 +241,50 @@ fn process_fetched_source(
         &materialized.source_root,
     ) {
         Ok((targets, broken_skills)) => {
-            record_broken_skills(&src.source, broken_skills, sm);
-
-            let mut first_in_run = true;
-            for (skill_name, skill_path) in targets {
-                let label = sync_label_with(&skill_name, &src.source, ctx.plain, first_in_run);
-                first_in_run = false;
-                let job = SkillJob {
-                    source: &src.source,
-                    source_revision: &materialized.source_revision,
-                    name: &skill_name,
-                    path: &skill_path,
-                    label: &label,
-                };
-                if let Err(e) = process_single_skill(ctx, sm, cache, desired_keys, &job) {
-                    sm.summary.failed += 1;
-                    sm.actions.push(Action {
-                        source: Some(src.source.clone()),
-                        skill: Some(skill_name),
-                        status: "source_error".into(),
-                        error: Some(e.to_string()),
-                    });
+            if ctx.locked
+                && let Some(msg) = locked_drift(
+                    "skill",
+                    &src.source,
+                    &desired_skill_names(src, sm.state),
+                    &targets
+                        .iter()
+                        .map(|(n, p)| (n.clone(), hash_dir(p).unwrap_or_default()))
+                        .collect::<Vec<_>>(),
+                    |n| {
+                        let entry = sm.state.skills.get(&skill_key(&src.source, n));
+                        entry.map(|e| e.hash.clone())
+                    },
+                )
+            {
+                sm.summary.failed += 1;
+                sm.actions.push(Action {
+                    source: Some(src.source.clone()),
+                    skill: None,
+                    status: "locked_error".into(),
+                    error: Some(msg),
+                });
+            } else {
+                record_broken_skills(&src.source, broken_skills, sm);
+                let mut first_in_run = true;
+                for (skill_name, skill_path) in targets {
+                    let label = sync_label_with(&skill_name, &src.source, ctx.plain, first_in_run);
+                    first_in_run = false;
+                    let job = SkillJob {
+                        source: &src.source,
+                        source_revision: &materialized.source_revision,
+                        name: &skill_name,
+                        path: &skill_path,
+                        label: &label,
+                    };
+                    if let Err(e) = process_single_skill(ctx, sm, cache, desired_keys, &job) {
+                        sm.summary.failed += 1;
+                        sm.actions.push(Action {
+                            source: Some(src.source.clone()),
+                            skill: Some(skill_name),
+                            status: "source_error".into(),
+                            error: Some(e.to_string()),
+                        });
+                    }
                 }
             }
         }

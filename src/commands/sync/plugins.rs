@@ -22,7 +22,9 @@ use crate::plugins::{
 use crate::source::materialize_source;
 use crate::ui::with_spinner_transient;
 
-use super::{SyncContext, sync_label_with, update_active_for_source};
+use super::{
+    SyncContext, locked_drift, plan_materialize, sync_label_with, update_active_for_source,
+};
 
 const PLUGIN: &str = "plugin";
 const MARKETPLACE: &str = "plugin-marketplace";
@@ -88,18 +90,14 @@ pub(super) fn sync_plugins(
 
         let update_active = update_active_for_source(ctx, &src.source, &desired_names);
         let fetch = update_active || needs_fetch(src, &desired_names, lock);
-        if fetch && ctx.locked {
-            protect(&mut desired_ids);
-            fail(
-                summary,
-                actions,
-                &src.source,
-                "locked_error",
-                "lock requires a fetch to satisfy this source, but --locked forbids fetching"
-                    .into(),
-            );
-            continue;
-        }
+        let fetch = match plan_materialize(ctx, &src.source, fetch) {
+            Ok(fetch) => fetch,
+            Err(msg) => {
+                protect(&mut desired_ids);
+                fail(summary, actions, &src.source, "locked_error", msg);
+                continue;
+            }
+        };
 
         let source = match marketplace_source(src, ctx.cfg_dir) {
             Ok(s) => s,
@@ -207,6 +205,26 @@ pub(super) fn sync_plugins(
                 out
             }
         };
+
+        if ctx.locked
+            && let Some(msg) = locked_drift(
+                "plugin",
+                &src.source,
+                &desired_names,
+                &selected
+                    .iter()
+                    .map(|p| (p.name.clone(), p.hash(&root).unwrap_or_default()))
+                    .collect::<Vec<_>>(),
+                |n| {
+                    let entry = lock.assets.get(&plugin_asset_id(&src.source, n));
+                    entry.filter(|a| a.kind == PLUGIN).map(|a| a.hash.clone())
+                },
+            )
+        {
+            protect(&mut desired_ids);
+            fail(summary, actions, &src.source, "locked_error", msg);
+            continue;
+        }
 
         let mut plugins = Vec::new();
         for p in selected {
