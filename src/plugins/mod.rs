@@ -280,7 +280,7 @@ pub(crate) fn remove_locked(
         PluginTarget::Codex { config } if marketplace => {
             codex::remove_marketplace(codex, &config, name, hash)
         }
-        PluginTarget::Codex { .. } => codex::remove_plugin(codex, name),
+        PluginTarget::Codex { config } => codex::remove_plugin(codex, &config, name),
         PluginTarget::Settings { .. } if marketplace => remove_marketplace(path, name, hash)
             .map(|_| ())
             .map_err(failed),

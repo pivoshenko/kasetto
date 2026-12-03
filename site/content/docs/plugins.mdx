@@ -140,6 +140,9 @@ plugin by the time the sync finishes.
   `ref`, or its `branch`, and is never passed for a local path
 - Codex is a target only in global scope. It writes only under `$CODEX_HOME`, so at project scope it
   is skipped and `kst doctor` lists it
+- Every `codex` command runs with `CODEX_HOME` set to the home it acts on. A prune or `kst clean`
+  acts on the home the lock recorded, so after `$CODEX_HOME` changes it removes Kasetto's install from
+  the old home and never touches the new one; a recorded home that is gone is skipped
 - When the `ref` of a marketplace Kasetto added changes, Kasetto runs `codex plugin marketplace
   remove` and then `add`, because Codex treats a new ref as a different source. When new content
   arrives on the same ref of a git marketplace Kasetto added, it runs `codex plugin marketplace

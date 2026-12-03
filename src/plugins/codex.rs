@@ -49,8 +49,11 @@ impl std::fmt::Display for RunError {
 pub(crate) trait CodexRunner {
     /// Whether a `codex` executable is on PATH, checked without running it.
     fn available(&self) -> bool;
-    /// Run `codex <args>` and return its stdout.
-    fn run(&self, args: &[&str]) -> std::result::Result<String, RunError>;
+    /// Run `codex <args>` against the Codex that reads `config`, with
+    /// `CODEX_HOME` set to its folder, and return its stdout. The home comes from
+    /// the target, never the environment, so cleanup acts on the home a lock
+    /// entry recorded even after `$CODEX_HOME` changed.
+    fn run(&self, config: &Path, args: &[&str]) -> std::result::Result<String, RunError>;
 }
 
 /// Runs the `codex` found on PATH.
@@ -61,12 +64,14 @@ impl CodexRunner for SystemCodex {
         find_codex().is_some()
     }
 
-    fn run(&self, args: &[&str]) -> std::result::Result<String, RunError> {
+    fn run(&self, config: &Path, args: &[&str]) -> std::result::Result<String, RunError> {
         let bin = find_codex().ok_or(RunError::Missing)?;
+        let home = config.parent().unwrap_or(config);
         // A neutral working directory keeps a project `.codex/config.toml` layer
         // out of what Codex reads, so only `$CODEX_HOME` applies
         let out = Command::new(&bin)
             .args(args)
+            .env("CODEX_HOME", home)
             .current_dir(std::env::temp_dir())
             .stdin(Stdio::null())
             .output()
@@ -295,13 +300,19 @@ pub(crate) fn plugin_cached(config: &Path, id: &str) -> bool {
         .is_ok_and(|entries| entries.flatten().any(|e| e.path().is_dir()))
 }
 
-/// Uninstall a plugin. Codex treats an absent plugin as removed, and also
-/// deletes its cache: unlike the settings leg this is an uninstall.
+/// Uninstall a plugin from the Codex that reads `config`. Codex treats an
+/// absent plugin as removed, and also deletes its cache: unlike the settings leg
+/// this is an uninstall. A home without a `config.toml` holds nothing to remove,
+/// so `codex` is not run against it.
 pub(crate) fn remove_plugin(
     runner: &dyn CodexRunner,
+    config: &Path,
     id: &str,
 ) -> std::result::Result<(), RunError> {
-    runner.run(&["plugin", "remove", id]).map(|_| ())
+    if !config.is_file() {
+        return Ok(());
+    }
+    runner.run(config, &["plugin", "remove", id]).map(|_| ())
 }
 
 /// Remove marketplace `name`, but only while its table still hashes to
@@ -315,7 +326,7 @@ pub(crate) fn remove_marketplace(
 ) -> std::result::Result<(), RunError> {
     match marketplace_table(config, name) {
         Ok(Some(t)) if t.hash() == expected_hash => runner
-            .run(&["plugin", "marketplace", "remove", name])
+            .run(config, &["plugin", "marketplace", "remove", name])
             .map(|_| ()),
         Ok(_) => Ok(()),
         Err(e) => Err(RunError::Failed(e.to_string())),
