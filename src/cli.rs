@@ -10,7 +10,6 @@ use crate::model::Scope;
 #[command(
     name = "kasetto",
     version,
-    color = clap::ColorChoice::Always,
     styles = crate::colors::clap_styles(),
     // No `long_about`: it only restated `about` with an article and a period,
     // so `--help` and `-h` opened on different sentences
