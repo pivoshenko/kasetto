@@ -40,7 +40,7 @@ pub(crate) fn run(
     scope_override: Option<Scope>,
 ) -> Result<()> {
     let started = Instant::now();
-    let scope = resolve_scope(scope_override, None);
+    let scope = resolve_scope(scope_override, None)?;
     let project_root = std::env::current_dir().unwrap_or_default();
     let mut lock = load_lock(scope, &project_root)?;
 

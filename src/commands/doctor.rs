@@ -89,7 +89,7 @@ pub(crate) fn run(
     scope_override: Option<Scope>,
     program_name: &str,
 ) -> Result<Outcome> {
-    let scope = resolve_scope(scope_override, None);
+    let scope = resolve_scope(scope_override, None)?;
     let project_root = std::env::current_dir().unwrap_or_default();
     let lock = load_lock(scope, &project_root)?;
     let runtime = load_runtime_state(scope, &project_root)?;

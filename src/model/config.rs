@@ -132,17 +132,25 @@ impl Config {
 /// When a `Config` is already loaded, pass it directly. Otherwise the function
 /// reads the default config path (local `kasetto.yaml`, then global XDG config)
 /// as a fallback.
-pub(crate) fn resolve_scope(cli_override: Option<Scope>, cfg: Option<&Config>) -> Scope {
+///
+/// No config file at all resolves to `Global`. A config that exists (or any URL)
+/// but fails to load or parse is an error, never a silent switch to `Global`.
+pub(crate) fn resolve_scope(
+    cli_override: Option<Scope>,
+    cfg: Option<&Config>,
+) -> crate::error::Result<Scope> {
     if let Some(s) = cli_override {
-        return s;
+        return Ok(s);
     }
     if let Some(cfg) = cfg {
-        return cfg.resolved_scope();
+        return Ok(cfg.resolved_scope());
     }
-    if let Ok((cfg, _, _)) = crate::fsops::load_config_any(&crate::default_config_path()) {
-        return cfg.resolved_scope();
+    let path = crate::default_config_path();
+    if !path.contains("://") && !std::path::Path::new(&path).exists() {
+        return Ok(Scope::Global);
     }
-    Scope::Global
+    let (cfg, _, _) = crate::fsops::load_config_any(&path)?;
+    Ok(cfg.resolved_scope())
 }
 
 #[cfg(test)]
@@ -256,8 +264,14 @@ mod tests {
 
     #[test]
     fn resolve_scope_prefers_cli_override() {
-        assert_eq!(resolve_scope(Some(Scope::Project), None), Scope::Project);
-        assert_eq!(resolve_scope(Some(Scope::Global), None), Scope::Global);
+        assert_eq!(
+            resolve_scope(Some(Scope::Project), None).unwrap(),
+            Scope::Project
+        );
+        assert_eq!(
+            resolve_scope(Some(Scope::Global), None).unwrap(),
+            Scope::Global
+        );
     }
 
     // One test owns KASETTO_CONFIG: separate tests would race on the process env
@@ -280,13 +294,10 @@ mod tests {
         crate::fsops::remove_test_env("KASETTO_CONFIG");
         let _ = std::fs::remove_dir_all(&dir);
 
-        assert_eq!(absent_scope, Scope::Global);
-        assert_eq!(valid_scope, Scope::Project);
-        assert_ne!(
-            broken_scope,
-            Scope::Global,
-            "broken config fell back to global"
-        );
+        assert_eq!(absent_scope.unwrap(), Scope::Global);
+        assert_eq!(valid_scope.unwrap(), Scope::Project);
+        let error = broken_scope.unwrap_err().to_string();
+        assert!(error.contains("failed to parse config"), "{error}");
     }
 
     #[test]

@@ -65,7 +65,7 @@ struct Summary {
 }
 
 pub(crate) fn run(opts: &AuditOptions<'_>) -> Result<Outcome> {
-    let scope = resolve_scope(opts.scope_override, None);
+    let scope = resolve_scope(opts.scope_override, None)?;
     let project_root = std::env::current_dir().unwrap_or_default();
     let lock = load_lock(scope, &project_root)?;
     let targets = collect_targets(&lock, scope, &scope_root(scope, &project_root)?, opts.names)?;
