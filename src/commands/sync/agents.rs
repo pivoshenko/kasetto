@@ -846,6 +846,70 @@ mod tests {
         let _ = fs::remove_dir_all(&project);
     }
 
+    /// A committed lock on a fresh machine: the local agent is pinned, not installed.
+    #[test]
+    fn locked_installs_pinned_local_agent_without_rewriting_lock() {
+        let src = temp_dir("kasetto-agent-locked-local-src");
+        write(&src.join("agents/reviewer.md"), REVIEWER);
+        let project = temp_dir("kasetto-agent-locked-local-proj");
+        fs::create_dir_all(&project).unwrap();
+        let cfg = cfg_with(
+            vec![Agent::ClaudeCode],
+            vec![spec(&src, None, names(&["reviewer"]))],
+        );
+        let mut lock = LockFile::default();
+        assert_eq!(run(&cfg, &project, &mut lock, false).summary.installed, 1);
+        let installed = project.join(".claude/agents/reviewer.md");
+        fs::remove_file(&installed).unwrap();
+        let pinned = serde_yaml::to_string(&lock).unwrap();
+
+        let r = run(&cfg, &project, &mut lock, true);
+        assert_eq!(r.summary.failed, 0, "{:?}", r.actions);
+        assert_eq!(r.summary.installed + r.summary.updated, 1);
+        assert!(installed.is_file());
+        assert_eq!(serde_yaml::to_string(&lock).unwrap(), pinned);
+
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn locked_fails_when_local_agent_changed_since_lock() {
+        let src = temp_dir("kasetto-agent-locked-drift-src");
+        write(&src.join("agents/reviewer.md"), REVIEWER);
+        let project = temp_dir("kasetto-agent-locked-drift-proj");
+        fs::create_dir_all(&project).unwrap();
+        let cfg = cfg_with(
+            vec![Agent::ClaudeCode],
+            vec![spec(&src, None, names(&["reviewer"]))],
+        );
+        let mut lock = LockFile::default();
+        assert_eq!(run(&cfg, &project, &mut lock, false).summary.installed, 1);
+        let installed = project.join(".claude/agents/reviewer.md");
+        let before = fs::read_to_string(&installed).unwrap();
+        write(
+            &src.join("agents/reviewer.md"),
+            "---\nname: reviewer\ndescription: Reviews diffs\n---\nReview it harder.\n",
+        );
+        let pinned = serde_yaml::to_string(&lock).unwrap();
+
+        let r = run(&cfg, &project, &mut lock, true);
+        assert_eq!(r.summary.failed, 1, "{:?}", r.actions);
+        let error = r
+            .actions
+            .iter()
+            .find(|a| a.status == "locked_error")
+            .and_then(|a| a.error.clone())
+            .unwrap_or_default();
+        assert!(error.contains("changed since the lock"), "{error}");
+        assert!(error.contains("kst lock"), "{error}");
+        assert_eq!(fs::read_to_string(&installed).unwrap(), before);
+        assert_eq!(serde_yaml::to_string(&lock).unwrap(), pinned);
+
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
     #[test]
     fn sub_dir_is_honored_for_a_pstack_shaped_source() {
         let src = temp_dir("kasetto-agent-pstack-src");

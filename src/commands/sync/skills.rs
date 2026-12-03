@@ -720,6 +720,19 @@ mod tests {
         update_local: bool,
         locked: bool,
     ) -> Summary {
+        run_sync_actions(h, skills, state, update, update_only, update_local, locked).0
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_sync_actions(
+        h: &Harness,
+        skills: SkillsField,
+        state: &mut State,
+        update: bool,
+        update_only: Vec<String>,
+        update_local: bool,
+        locked: bool,
+    ) -> (Summary, Vec<Action>) {
         let cfg = Config {
             destination: None,
             scope: Some(Scope::Project),
@@ -764,7 +777,7 @@ mod tests {
             actions: &mut actions,
         };
         sync_skills(&ctx, &mut sm).unwrap();
-        summary
+        (summary, actions)
     }
 
     /// Like `run_sync` but with an explicit source path, so a test can retarget
@@ -985,6 +998,53 @@ mod tests {
         let s = run_sync(&h, list(&["alpha"]), &mut state, false, vec![], true);
         assert_eq!(s.failed, 1, "--locked errors when not in lock");
         assert_eq!(s.installed, 0);
+        cleanup(&h);
+    }
+
+    /// A fresh checkout: the lock pins the local skill, nothing is installed yet.
+    #[test]
+    fn locked_installs_pinned_local_source_without_rewriting_lock() {
+        let h = setup(&["alpha"]);
+        let mut state = State::default();
+        run_sync(&h, list(&["alpha"]), &mut state, false, vec![], false);
+        fs::remove_dir_all(h.dests[0].join("alpha")).unwrap();
+        let pinned = serde_yaml::to_string(&state).unwrap();
+
+        let (s, actions) =
+            run_sync_actions(&h, list(&["alpha"]), &mut state, false, vec![], false, true);
+        assert_eq!(s.failed, 0, "{actions:?}");
+        assert_eq!(s.installed + s.updated, 1);
+        assert_eq!(
+            fs::read_to_string(h.dests[0].join("alpha/SKILL.md")).unwrap(),
+            "# alpha\n\nbody\n"
+        );
+        assert_eq!(serde_yaml::to_string(&state).unwrap(), pinned);
+        cleanup(&h);
+    }
+
+    #[test]
+    fn locked_fails_when_local_source_changed_since_lock() {
+        let h = setup(&["alpha"]);
+        let mut state = State::default();
+        run_sync(&h, list(&["alpha"]), &mut state, false, vec![], false);
+        write_skill(&h.src_root, "alpha", "# alpha\n\nEDITED\n");
+        let pinned = serde_yaml::to_string(&state).unwrap();
+
+        let (s, actions) =
+            run_sync_actions(&h, list(&["alpha"]), &mut state, false, vec![], false, true);
+        assert_eq!(s.failed, 1, "{actions:?}");
+        let error = actions
+            .iter()
+            .find(|a| a.status == "locked_error")
+            .and_then(|a| a.error.clone())
+            .unwrap_or_default();
+        assert!(error.contains("changed since the lock"), "{error}");
+        assert!(error.contains("kst lock"), "{error}");
+        assert_eq!(
+            fs::read_to_string(h.dests[0].join("alpha/SKILL.md")).unwrap(),
+            "# alpha\n\nbody\n"
+        );
+        assert_eq!(serde_yaml::to_string(&state).unwrap(), pinned);
         cleanup(&h);
     }
 
