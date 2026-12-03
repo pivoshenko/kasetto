@@ -520,6 +520,16 @@ pub(crate) fn print_check(passed: bool, label: &str, plain: bool) {
     println!("{color}{glyph}{RESET} {label}");
 }
 
+/// `! Sentence`. A CHECKS row that reports something worth a look but never
+/// fails the verdict, so it must not wear the `✗` a failed check does.
+pub(crate) fn print_advisory(label: &str, plain: bool) {
+    if plain {
+        println!("! {label}");
+        return;
+    }
+    println!("{ATTENTION}!{RESET} {label}");
+}
+
 /// `✓ ~/.foo/bar writable`. Command-directory row with a faint trailing tag
 /// one space after the path, for the same reason as [`print_source_header`]:
 /// `~/.claude/commands` is short, and a column sized for the longest agent
