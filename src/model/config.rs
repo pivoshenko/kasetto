@@ -260,6 +260,35 @@ mod tests {
         assert_eq!(resolve_scope(Some(Scope::Global), None), Scope::Global);
     }
 
+    // One test owns KASETTO_CONFIG: separate tests would race on the process env
+    #[test]
+    fn resolve_scope_without_config_arg_reads_default_config() {
+        let dir = crate::fsops::temp_dir("kasetto-resolve-scope");
+        std::fs::create_dir_all(&dir).unwrap();
+        let absent = dir.join("absent.yaml");
+        let valid = dir.join("valid.yaml");
+        let broken = dir.join("broken.yaml");
+        std::fs::write(&valid, "scope: project\nskills: []\n").unwrap();
+        std::fs::write(&broken, "scope: project\nskills: []\n: [unclosed\n").unwrap();
+
+        crate::fsops::set_test_env("KASETTO_CONFIG", &absent);
+        let absent_scope = resolve_scope(None, None);
+        crate::fsops::set_test_env("KASETTO_CONFIG", &valid);
+        let valid_scope = resolve_scope(None, None);
+        crate::fsops::set_test_env("KASETTO_CONFIG", &broken);
+        let broken_scope = resolve_scope(None, None);
+        crate::fsops::remove_test_env("KASETTO_CONFIG");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(absent_scope, Scope::Global);
+        assert_eq!(valid_scope, Scope::Project);
+        assert_ne!(
+            broken_scope,
+            Scope::Global,
+            "broken config fell back to global"
+        );
+    }
+
     #[test]
     fn config_commands_parses_wildcard() {
         let yaml = r#"
