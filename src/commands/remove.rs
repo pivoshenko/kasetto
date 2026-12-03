@@ -107,7 +107,10 @@ pub(crate) fn run(opts: &RemoveOptions<'_>) -> Result<Outcome> {
             opts.locked,
         );
     } else if !opts.as_json && opts.quiet == 0 {
-        print_tip("run `kst sync` to prune the removed assets", opts.plain);
+        print_tip(
+            "run `kst sync` to prune the removed assets",
+            !crate::ui::color_stdout_enabled(),
+        );
     }
     Ok(Outcome::Success)
 }

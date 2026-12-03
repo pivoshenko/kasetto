@@ -132,7 +132,10 @@ pub(crate) fn run(opts: &AddOptions<'_>) -> Result<Outcome> {
             opts.locked,
         );
     } else if !opts.as_json && opts.quiet == 0 {
-        print_tip("run `kst sync` to install the new source", opts.plain);
+        print_tip(
+            "run `kst sync` to install the new source",
+            !crate::ui::color_stdout_enabled(),
+        );
     }
     Ok(Outcome::Success)
 }
