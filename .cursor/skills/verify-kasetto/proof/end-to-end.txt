@@ -1,0 +1,109 @@
+Record of the generating run. Not a procedure. Follow SKILL.md.
+Evidence directory after cleanup: /tmp/kasetto-verify-evidence/2a1e29c7
+Isolated root removed: /tmp/kasetto-verify-2a1e29c7
+Binary: /workspace/target/debug/kst (kasetto 3.14.0, debug build)
+
+
+== launch
+verify.sh: removed /tmp/kasetto-verify-82fdd036
+verify.sh: building kasetto and kst
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+verify.sh: ready kasetto 3.14.0
+ok
+version=kasetto 3.14.0
+root=/tmp/kasetto-verify-2a1e29c7
+home=/tmp/kasetto-verify-2a1e29c7/home
+work=/tmp/kasetto-verify-2a1e29c7/work/default
+fixture=/tmp/kasetto-verify-2a1e29c7/fixture
+evidence=/tmp/kasetto-verify-evidence/2a1e29c7
+kst=/workspace/target/debug/kst
+
+== init
+verify.sh: reset work init
+verify.sh: source /tmp/kasetto-verify-2a1e29c7/env.sh before using paths in this shell
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/init/create/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/init/create/stderr.txt
+exit=1 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/init/refuse-pipe/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/init/refuse-pipe/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/init/refuse-tty/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/init/refuse-tty/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/init/force/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/init/force/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/init/global/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/init/global/stderr.txt
+exit=1 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/init/global-pipe/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/init/global-pipe/stderr.txt
+
+== sync
+verify.sh: reset work sync
+verify.sh: source /tmp/kasetto-verify-2a1e29c7/env.sh before using paths in this shell
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/sync/dry-json/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/sync/dry-json/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/sync/dry-human/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/sync/dry-human/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/sync/install-json/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/sync/install-json/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/sync/install-human/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/sync/install-human/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/sync/project-dry/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/sync/project-dry/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/sync/project/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/sync/project/stderr.txt
+
+== list
+verify.sh: reset work list
+verify.sh: source /tmp/kasetto-verify-2a1e29c7/env.sh before using paths in this shell
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/list/setup/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/list/setup/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/list/json/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/list/json/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/list/global/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/list/global/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/list/global-json/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/list/global-json/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/list/project/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/list/project/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/list/type/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/list/type/stderr.txt
+verify.sh: reset work list-empty
+verify.sh: source /tmp/kasetto-verify-2a1e29c7/env.sh before using paths in this shell
+ok
+version=kasetto 3.14.0
+root=/tmp/kasetto-verify-2a1e29c7
+home=/tmp/kasetto-verify-2a1e29c7/home
+work=/tmp/kasetto-verify-2a1e29c7/work/list-empty
+fixture=/tmp/kasetto-verify-2a1e29c7/fixture
+evidence=/tmp/kasetto-verify-evidence/2a1e29c7
+kst=/workspace/target/debug/kst
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/list/empty/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/list/empty/stderr.txt
+
+== doctor
+verify.sh: reset work doctor
+verify.sh: source /tmp/kasetto-verify-2a1e29c7/env.sh before using paths in this shell
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/setup/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/setup/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/version-kst/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/version-kst/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/version-kasetto/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/version-kasetto/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/json/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/json/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/human/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/human/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/kasetto-json/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/kasetto-json/stderr.txt
+verify.sh: reset work doctor-empty
+verify.sh: source /tmp/kasetto-verify-2a1e29c7/env.sh before using paths in this shell
+ok
+version=kasetto 3.14.0
+root=/tmp/kasetto-verify-2a1e29c7
+home=/tmp/kasetto-verify-2a1e29c7/home
+work=/tmp/kasetto-verify-2a1e29c7/work/doctor-empty
+fixture=/tmp/kasetto-verify-2a1e29c7/fixture
+evidence=/tmp/kasetto-verify-evidence/2a1e29c7
+kst=/workspace/target/debug/kst
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/empty-json/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/empty-json/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/empty-human/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/doctor/empty-human/stderr.txt
+
+== add-remove
+verify.sh: reset work add-remove
+verify.sh: source /tmp/kasetto-verify-2a1e29c7/env.sh before using paths in this shell
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/dry/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/dry/stderr.txt
+exit=1 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/no-agent/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/no-agent/stderr.txt
+verify.sh: reset work add-remove
+verify.sh: source /tmp/kasetto-verify-2a1e29c7/env.sh before using paths in this shell
+ok
+version=kasetto 3.14.0
+root=/tmp/kasetto-verify-2a1e29c7
+home=/tmp/kasetto-verify-2a1e29c7/home
+work=/tmp/kasetto-verify-2a1e29c7/work/add-remove
+fixture=/tmp/kasetto-verify-2a1e29c7/fixture
+evidence=/tmp/kasetto-verify-evidence/2a1e29c7
+kst=/workspace/target/debug/kst
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/init/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/init/stderr.txt
+exit=1 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/missing/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/missing/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/add/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/add/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/remove/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/remove/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/list/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/list/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/readd/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/readd/stderr.txt
+exit=0 stdout=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/rm-alias/stdout.txt stderr=/tmp/kasetto-verify-evidence/2a1e29c7/add-remove/rm-alias/stderr.txt
+
+== cleanup
+verify.sh: removed /tmp/kasetto-verify-2a1e29c7
+PROOF_OK evidence=/tmp/kasetto-verify-evidence/2a1e29c7
