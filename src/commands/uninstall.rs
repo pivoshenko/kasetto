@@ -34,7 +34,7 @@ pub(crate) fn run(yes: bool) -> Result<()> {
     }
 
     // Snapshot what's about to be removed so we can report it after silent cleanup
-    let scope = resolve_scope(None, None);
+    let scope = resolve_scope(None, None)?;
     let project_root = std::env::current_dir().unwrap_or_default();
     let counts = match load_lock(scope, &project_root) {
         Ok(lock) => count_assets(&lock),

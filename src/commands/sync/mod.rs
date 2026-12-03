@@ -144,7 +144,7 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
     let started = Instant::now();
 
     let (cfg, cfg_dir, cfg_label) = load_config_any(opts.config_path)?;
-    let scope = resolve_scope(opts.scope_override, Some(&cfg));
+    let scope = resolve_scope(opts.scope_override, Some(&cfg))?;
     let destinations = resolve_destinations(&cfg_dir, &cfg, scope)?;
     let destination = destinations[0].clone();
 

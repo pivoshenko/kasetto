@@ -204,7 +204,7 @@ fn load_installed_assets(
     project_root: &std::path::Path,
 ) -> Result<InstalledAssets> {
     if let Some(s) = scope_override {
-        let scope = resolve_scope(Some(s), None);
+        let scope = resolve_scope(Some(s), None)?;
         let lock = load_lock(scope, project_root)?;
         let runtime = load_runtime_state(scope, project_root)?;
         return Ok((

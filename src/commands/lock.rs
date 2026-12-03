@@ -54,7 +54,7 @@ pub(crate) fn run(opts: &LockOptions<'_>) -> Result<Outcome> {
         .config
         .map_or_else(crate::default_config_path, str::to_string);
     let (cfg, cfg_dir, _label) = load_config_any(&config_path)?;
-    let scope = resolve_scope(opts.scope_override, Some(&cfg));
+    let scope = resolve_scope(opts.scope_override, Some(&cfg))?;
     let destinations = resolve_destinations(&cfg_dir, &cfg, scope)?;
     let root = scope_root(scope, &cfg_dir)?;
 
