@@ -19,8 +19,8 @@ use crate::source::{discover_mcps, materialize_source, resolve_mcp_entry};
 use crate::ui::with_spinner_transient;
 
 use super::{
-    StaleEntry, SyncContext, file_name_str, remove_stale as remove_stale_shared, sync_label_with,
-    update_active_for_source,
+    StaleEntry, SyncContext, file_name_str, locked_drift, plan_materialize,
+    remove_stale as remove_stale_shared, sync_label_with, update_active_for_source,
 };
 
 /// An MCP entry ready to be installed or updated.
@@ -154,19 +154,19 @@ pub(super) fn sync_mcps(
         let fetch = update_active
             || needs_fetch_mcps(ctx, src, &desired_file_names, lock, &mcp_settings_list);
 
-        if fetch && ctx.locked {
-            run.summary.failed += 1;
-            run.actions.push(Action {
-                source: Some(src.source.clone()),
-                skill: None,
-                status: "locked_error".into(),
-                error: Some(
-                    "lock requires a fetch to satisfy this source, but --locked forbids fetching"
-                        .into(),
-                ),
-            });
-            continue;
-        }
+        let fetch = match plan_materialize(ctx, &src.source, fetch) {
+            Ok(fetch) => fetch,
+            Err(msg) => {
+                run.summary.failed += 1;
+                run.actions.push(Action {
+                    source: Some(src.source.clone()),
+                    skill: None,
+                    status: "locked_error".into(),
+                    error: Some(msg),
+                });
+                continue;
+            }
+        };
 
         if !fetch {
             honor_from_lock(ctx, lock, src, &desired_file_names, &mut run)?;
@@ -201,6 +201,34 @@ pub(super) fn sync_mcps(
                 continue;
             }
         };
+
+        if ctx.locked
+            && let Some(msg) = locked_drift(
+                "MCP",
+                &src.source,
+                &desired_file_names,
+                &mcps
+                    .iter()
+                    .map(|p| (file_name_str(p), hash_file(p).unwrap_or_default()))
+                    .collect::<Vec<_>>(),
+                |n| {
+                    let id = format!("mcp::{}::{n}", src.source);
+                    lock.get_tracked_asset("mcp", &id).map(|(h, _)| h)
+                },
+            )
+        {
+            run.summary.failed += 1;
+            run.actions.push(Action {
+                source: Some(src.source.clone()),
+                skill: None,
+                status: "locked_error".into(),
+                error: Some(msg),
+            });
+            if let Some(d) = materialized.cleanup_dir {
+                run.cleanup_dirs.push(d);
+            }
+            continue;
+        }
 
         process_source_files(
             ctx,

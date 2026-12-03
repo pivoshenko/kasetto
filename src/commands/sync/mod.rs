@@ -526,6 +526,64 @@ pub(super) fn update_active_for_source(
     desired.iter().any(|s| ctx.update_only.contains(s))
 }
 
+/// Whether a leg materializes `source` this run, given its own `fetch` verdict,
+/// or the error `--locked` refuses it with. A local path is read from disk and
+/// never fetched, so `--locked` always materializes it and the leg then holds
+/// what it reads to the lock through [`locked_drift`].
+pub(super) fn plan_materialize(
+    ctx: &SyncContext<'_>,
+    source: &str,
+    fetch: bool,
+) -> std::result::Result<bool, String> {
+    if !ctx.locked {
+        return Ok(fetch);
+    }
+    if crate::source::is_local_source(source) {
+        return Ok(true);
+    }
+    if fetch {
+        return Err(
+            "lock requires a fetch to satisfy this source, but --locked forbids fetching".into(),
+        );
+    }
+    Ok(false)
+}
+
+/// `--locked` check of a local source read from disk: every asset it yields
+/// (`found`, name and content hash) must carry its locked hash, and every
+/// `desired` name must still be there. Returns the error for the first
+/// mismatch. A lost or gained asset counts as drift so the source fails
+/// instead of having the lock pruned or extended.
+pub(super) fn locked_drift(
+    kind: &str,
+    source: &str,
+    desired: &[String],
+    found: &[(String, String)],
+    locked_hash: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let changed = |name: &str| {
+        format!(
+            "local source `{source}` changed since the lock ({kind} `{name}`); \
+             run `kst lock`, or sync without --locked"
+        )
+    };
+    for (name, hash) in found {
+        match locked_hash(name) {
+            None => {
+                return Some(format!(
+                    "--locked: {kind} `{name}` from `{source}` is not in the lock"
+                ));
+            }
+            Some(locked) if locked != *hash => return Some(changed(name)),
+            Some(_) => {}
+        }
+    }
+    desired
+        .iter()
+        .find(|name| !found.iter().any(|(f, _)| f == *name))
+        .map(|name| changed(name))
+}
+
 /// Per-row sync label. `show_source = true` appends ` <dim short-source>`
 /// after the bold name; `false` shows only the name. Callers run-length-group
 /// consecutive rows from the same source so the URL appears once per run.
@@ -572,6 +630,27 @@ mod tests {
             audit: None,
             warnings: Vec::new(),
         }
+    }
+
+    #[test]
+    fn locked_drift_flags_changed_lost_and_gained_assets() {
+        let desired = vec!["a".to_string(), "b".to_string()];
+        let found = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs
+                .iter()
+                .map(|(n, h)| (n.to_string(), h.to_string()))
+                .collect()
+        };
+        let locked = |n: &str| ["a", "b"].contains(&n).then(|| format!("h{n}"));
+        let drift = |f: &[(&str, &str)]| locked_drift("skill", "./s", &desired, &found(f), locked);
+
+        assert_eq!(drift(&[("a", "ha"), ("b", "hb")]), None);
+        assert!(drift(&[("a", "ha"), ("b", "new")]).is_some_and(|e| e.contains("skill `b`")));
+        assert!(drift(&[("a", "ha")]).is_some_and(|e| e.contains("changed since the lock")));
+        assert!(
+            drift(&[("a", "ha"), ("b", "hb"), ("c", "hc")])
+                .is_some_and(|e| e.contains("`c` from `./s` is not in the lock"))
+        );
     }
 
     /// Every failing asset gets named, whatever its kind. Regression guard for
