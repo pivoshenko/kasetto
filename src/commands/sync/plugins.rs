@@ -3037,6 +3037,19 @@ mod tests {
         let codex = FakeCodex::new(&project);
         let source = src.to_string_lossy().to_string();
         let mut lock = locked_pstack(&source, "local", "");
+        // --locked holds a local source to its locked hash, so pin the real one
+        let real = read_marketplace(&src)
+            .unwrap()
+            .plugins
+            .iter()
+            .find(|p| p.name == "pstack")
+            .unwrap()
+            .hash(&src)
+            .unwrap();
+        lock.assets
+            .get_mut(&plugin_asset_id(&source, "pstack"))
+            .unwrap()
+            .hash = real;
         let cfg = codex_cfg(vec![spec(&src, names(&["pstack"]))]);
 
         let o = run_codex(
