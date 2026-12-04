@@ -1,39 +1,46 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# https://github.com/github/gitignore/blob/main/Nextjs.gitignore
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.js
+# == Cache ==
+.cache
+.eslintcache
+.turbo
+.swc
 
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
+# == Debug ==
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+.pnpm-debug.log*
 
-# local env files
+# == Dependencies ==
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# == Env ==
 .env*.local
-.env
 
-# vercel
-.vercel
+# == Fumadocs ==
+/.source/
 
-# typescript
+# == Misc ==
+*.pem
+
+# == Next.js ==
+/.next/
+/out/
+
+# == Production ==
+/build
+
+# == Testing ==
+/coverage
+
+# == TypeScript ==
 *.tsbuildinfo
 next-env.d.ts
-
-# fumadocs-mdx generated content map
-/.source/
