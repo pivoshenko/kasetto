@@ -10,9 +10,6 @@ target
 # == Cargo Mutants ==
 **/mutants.out*/
 
-# == Claude Code ==
-.claude/
-
 # == Config ==
 # Local config written by `kst init` - the tracked one is kasetto.example.yaml
 /kasetto.yaml

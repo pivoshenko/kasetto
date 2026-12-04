@@ -1,0 +1,282 @@
+#!/usr/bin/env bash
+# Sandbox harness for driving the real kst binary: isolated HOME/XDG dirs, a local
+# fixture pack, per-step evidence that survives cleanup. Bash 3.2 + BSD tools safe
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"
+root="${KST_VERIFY_ROOT:-${TMPDIR:-/tmp}/kst-verify}"
+mkdir -p "$root"
+root="$(cd "$root" && pwd -P)"
+evidence_root="$repo/target/verify-kasetto/evidence"
+
+die() { echo "kst-verify: $*" >&2; exit 2; }
+
+usage() {
+  cat <<'EOF'
+usage: kst-verify <command> <run-id> [args]
+
+  launch   <run>                       build if stale, create sandbox + fixtures, write baseline config
+  doctor   <run>                       read-only: is this sandbox worth driving?
+  run      <run> <label> [--cwd DIR] -- <kst args...>
+                                       run the sandboxed kst, record cmd/stdout/stderr/exit;
+                                       `@sandbox` in an argument expands to the sandbox path
+  snapshot <run> <label>               record every file under home/ and project/ with its sha256
+  diff     <run> <label-a> <label-b>   diff two snapshots (exit 1 when they differ)
+  cleanup  <run>                       delete the sandbox, keep the evidence
+EOF
+  exit 2
+}
+
+[[ $# -ge 2 ]] || usage
+cmd="$1"; run_id="$2"; shift 2
+[[ "$run_id" =~ ^[A-Za-z0-9._-]+$ ]] || die "run id must match [A-Za-z0-9._-]+"
+sandbox="$root/$run_id"
+evidence="$evidence_root/$run_id"
+
+# The only way this script executes kst: an emptied environment rooted in the sandbox
+kst_env() {
+  env -i \
+    PATH="$sandbox/bin:/usr/bin:/bin" \
+    HOME="$sandbox/home" \
+    XDG_CONFIG_HOME="$sandbox/home/.config" \
+    XDG_DATA_HOME="$sandbox/home/.local/share" \
+    XDG_CACHE_HOME="$sandbox/home/.cache" \
+    TMPDIR="$sandbox/tmp" \
+    KASETTO_NO_UPDATE_CHECK=1 \
+    NO_COLOR=1 \
+    kst "$@"
+}
+
+next_seq() {
+  local f="$evidence/.seq" n=0
+  [[ -f "$f" ]] && n="$(cat "$f")"
+  n=$((n + 1))
+  echo "$n" > "$f"
+  printf '%03d' "$n"
+}
+
+binary_stale() {
+  local bin="$repo/target/release/kst"
+  [[ -x "$bin" ]] || return 0
+  [[ -n "$(find "$repo/src" "$repo/Cargo.toml" "$repo/Cargo.lock" -newer "$bin" -type f -print -quit)" ]]
+}
+
+write_file() {
+  mkdir -p "$(dirname "$1")"
+  cat > "$1"
+}
+
+write_fixtures() {
+  write_file "$sandbox/pack/skills/hello-verify/SKILL.md" <<'EOF'
+---
+name: hello-verify
+description: Fixture skill for kasetto verification runs.
+---
+Say hello.
+EOF
+  write_file "$sandbox/pack/commands/git/tidy.md" <<'EOF'
+---
+description: Fixture command for kasetto verification runs.
+---
+Tidy the working tree.
+EOF
+  write_file "$sandbox/pack/agents/reviewer.md" <<'EOF'
+---
+name: reviewer
+description: Fixture subagent for kasetto verification runs.
+---
+Review the change.
+EOF
+  write_file "$sandbox/pack/mcps/echo.json" <<'EOF'
+{"mcpServers":{"echo":{"command":"echo","args":["hi"]}}}
+EOF
+  write_file "$sandbox/pack/instructions/house-rules.md" <<'EOF'
+# Fixture Rule
+
+Always verify.
+EOF
+  write_file "$sandbox/extra/skills/extra-verify/SKILL.md" <<'EOF'
+---
+name: extra-verify
+description: Second fixture skill, added and removed by journeys.
+---
+Extra.
+EOF
+  write_file "$sandbox/market/.claude-plugin/marketplace.json" <<'EOF'
+{"name":"verify-market","owner":{"name":"verify"},"plugins":[{"name":"greeter","source":"./plugins/greeter","description":"Fixture plugin"}]}
+EOF
+  write_file "$sandbox/market/plugins/greeter/skills/hi/SKILL.md" <<'EOF'
+---
+name: hi
+description: Skill shipped inside the fixture plugin.
+---
+Hi.
+EOF
+  write_file "$sandbox/project/kasetto.yaml" <<EOF
+scope: project
+agent:
+  - claude-code
+skills:
+  - source: $sandbox/pack
+    skills: "*"
+commands:
+  - source: $sandbox/pack
+    commands: "*"
+agents:
+  - source: $sandbox/pack
+    agents: "*"
+instructions:
+  - source: $sandbox/pack
+    instructions: "*"
+mcps:
+  - source: $sandbox/pack
+    mcps: "*"
+EOF
+}
+
+do_launch() {
+  [[ -e "$sandbox" ]] && die "sandbox already exists: $sandbox (cleanup it or pick a new run id)"
+  if binary_stale; then
+    echo "==> building release binaries"
+    (cd "$repo" && cargo build --release --bins)
+  fi
+  mkdir -p "$sandbox"/{home,project,bin,tmp} "$evidence"
+  # A copy, so `kst self update` or `self uninstall` can never touch target/
+  cp "$repo/target/release/kst" "$sandbox/bin/kst"
+  write_fixtures
+  touch "$sandbox/.launched"
+  {
+    echo "run:      $run_id"
+    echo "commit:   $(git -C "$repo" rev-parse --short HEAD)$(git -C "$repo" diff --quiet HEAD -- src Cargo.toml || echo ' (dirty src)')"
+    echo "version:  $(kst_env --version)"
+    echo "sha256:   $(shasum -a 256 "$sandbox/bin/kst" | cut -d' ' -f1)"
+    echo "sandbox:  $sandbox"
+    echo "launched: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  } > "$evidence/00-launch.txt"
+  cp "$sandbox/project/kasetto.yaml" "$evidence/00-baseline-kasetto.yaml"
+  cat "$evidence/00-launch.txt"
+  echo "READY run=$run_id sandbox=$sandbox evidence=$evidence"
+}
+
+do_doctor() {
+  local fail=0
+  check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+  check "sandbox exists ($sandbox)" '[[ -d "$sandbox/home" && -d "$sandbox/project" ]]'
+  check "evidence dir exists ($evidence)" '[[ -d "$evidence" ]]'
+  check "sandbox binary present" '[[ -x "$sandbox/bin/kst" ]]'
+  check "target/release/kst is newer than src/, Cargo.toml, Cargo.lock" '! binary_stale'
+  check "sandbox binary matches target/release/kst" \
+    '[[ "$(shasum -a 256 < "$sandbox/bin/kst")" == "$(shasum -a 256 < "$repo/target/release/kst")" ]]'
+  local want got
+  want="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" | head -1)"
+  got="$(kst_env --version 2>/dev/null | awk '{print $2}')"
+  check "version $got matches Cargo.toml $want" '[[ -n "$got" && "$got" == "$want" ]]'
+  check "sandbox is outside the repository" '[[ "$sandbox" != "$repo"* ]]'
+  local leaks=""
+  for p in "$repo/kasetto.yaml" "$repo/kasetto.lock" "$repo/.mcp.json" "$repo/CLAUDE.md" \
+    "$repo/.claude/settings.json" "$HOME/.config/kasetto" "$HOME/.local/share/kasetto" "$HOME/.cache/kasetto"; do
+    if [[ -e "$p" && -n "$(find "$p" -maxdepth 2 -newer "$sandbox/.launched" -print -quit 2>/dev/null)" ]]; then
+      leaks="$leaks $p"
+    fi
+  done
+  check "no kasetto writes outside the sandbox since launch${leaks:+ (touched:$leaks)}" '[[ -z "$leaks" ]]'
+  return $fail
+}
+
+do_run() {
+  [[ $# -ge 1 ]] || usage
+  local label="$1"; shift
+  local cwd="$sandbox/project"
+  if [[ "${1:-}" == "--cwd" ]]; then
+    [[ $# -ge 2 ]] || usage
+    case "$2" in
+      project) cwd="$sandbox/project" ;;
+      home) cwd="$sandbox/home" ;;
+      /*) cwd="$2" ;;
+      *) die "--cwd takes project, home, or an absolute path inside the sandbox" ;;
+    esac
+    shift 2
+  fi
+  [[ "${1:-}" == "--" ]] || usage
+  shift
+  [[ -d "$sandbox" ]] || die "no sandbox for run $run_id; launch it first"
+  [[ "$cwd" == "$sandbox"/* ]] || die "cwd must be inside the sandbox: $cwd"
+  case "${1:-}" in
+    self|update|uninstall) die "\`kst $1\` reaches GitHub or deletes the binary; never drive it" ;;
+  esac
+  mkdir -p "$cwd"
+  # `@sandbox` in an argument expands to the sandbox path, so journeys never paste it
+  local args=() a
+  for a in "$@"; do args+=("${a//@sandbox/$sandbox}"); done
+  set -- "${args[@]}"
+  local n base
+  n="$(next_seq)"
+  base="$evidence/$n-$label"
+  printf 'cwd: %s\n$ kst' "${cwd#"$sandbox"/}" > "$base.cmd"
+  printf ' %q' "$@" >> "$base.cmd"
+  echo >> "$base.cmd"
+  local code=0
+  (
+    cd "$cwd"
+    kst_env "$@"
+  ) > "$base.out" 2> "$base.err" || code=$?
+  echo "$code" > "$base.exit"
+  # Absolute sandbox paths are long and run-specific; show them as <sandbox> on screen only
+  echo "--- $n-$label  exit=$code"
+  sed "s|$sandbox|<sandbox>|g" "$base.cmd"
+  sed "s|$sandbox|<sandbox>|g" "$base.out"
+  if [[ -s "$base.err" ]]; then echo "[stderr]"; sed "s|$sandbox|<sandbox>|g" "$base.err"; fi
+  return "$code"
+}
+
+do_snapshot() {
+  [[ $# -eq 1 ]] || usage
+  [[ -d "$sandbox" ]] || die "no sandbox for run $run_id"
+  local n out
+  n="$(next_seq)"
+  out="$evidence/$n-$1.tree"
+  # Runtime state under .cache rewrites on every run; it is listed but not hashed.
+  # Dirs and symlinks are listed too, so a dry run that only creates a dir still shows
+  (
+    cd "$sandbox"
+    find home project -type f -print0 | xargs -0 shasum -a 256 2>/dev/null \
+      | sed 's|^\([0-9a-f]*\)  \(home/.cache/.*\)$|(runtime)  \2|'
+    find home project -mindepth 1 -type d | sed 's|^|(dir)  |'
+    find home project -type l | while IFS= read -r l; do echo "(link -> $(readlink "$l"))  $l"; done
+  ) | sort -k2 > "$out"
+  echo "--- $n-$1.tree ($(wc -l < "$out" | tr -d ' ') files)"
+  cat "$out"
+}
+
+do_diff() {
+  [[ $# -eq 2 ]] || usage
+  local a b n out
+  a="$(ls "$evidence"/[0-9][0-9][0-9]-"$1".tree 2>/dev/null | tail -1)"
+  b="$(ls "$evidence"/[0-9][0-9][0-9]-"$2".tree 2>/dev/null | tail -1)"
+  [[ -n "$a" && -n "$b" ]] || die "snapshot not found: $1 or $2"
+  n="$(next_seq)"
+  out="$evidence/$n-diff-$1-$2.diff"
+  local code=0
+  diff "$a" "$b" > "$out" || code=$?
+  echo "--- $n-diff-$1-$2.diff  $([[ $code -eq 0 ]] && echo identical || echo differs)"
+  cat "$out"
+  return "$code"
+}
+
+do_cleanup() {
+  [[ "$sandbox" == "$root/"* && -n "$run_id" ]] || die "refusing to delete $sandbox"
+  [[ -d "$evidence" ]] || die "evidence dir missing: $evidence; refusing to clean up a run with no proof"
+  rm -rf "$sandbox"
+  echo "removed $sandbox"
+  echo "evidence kept: $evidence ($(find "$evidence" -type f ! -name .seq | wc -l | tr -d ' ') files)"
+}
+
+case "$cmd" in
+  launch) do_launch "$@" ;;
+  doctor) do_doctor ;;
+  run) do_run "$@" ;;
+  snapshot) do_snapshot "$@" ;;
+  diff) do_diff "$@" ;;
+  cleanup) do_cleanup ;;
+  *) usage ;;
+esac
