@@ -247,3 +247,82 @@ fn emit_result(opts: &RemoveOptions<'_>, removed: &[Removed], dry: bool) -> Resu
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::add::{self, AddOptions};
+    use crate::fsops::temp_dir;
+
+    #[test]
+    fn add_then_remove_no_sync_leaves_config_byte_identical() {
+        let root = temp_dir("kasetto-remove-round-trip");
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("kasetto.yaml");
+        let original = "scope: project\n\
+            agent: [claude-code]\n\
+            skills:\n\
+            \x20 - source: /abs/pack\n\
+            \x20   skills: \"*\"\n\
+            \x20 # trailing note about skills\n\
+            \n\
+            # commands come next\n\
+            commands:\n\
+            \x20 - source: /abs/pack\n\
+            \x20   commands: \"*\"\n";
+        fs::write(&path, original).unwrap();
+        let config = path.to_string_lossy().into_owned();
+
+        let outcome = add::run(&AddOptions {
+            source: "/abs/extra",
+            skills: &["extra-verify".to_string()],
+            mcps: &[],
+            commands: &[],
+            instructions: &[],
+            agents: &[],
+            plugins: &[],
+            git_ref: None,
+            branch: None,
+            sub_dir: None,
+            config: Some(&config),
+            scope_override: None,
+            no_verify: true,
+            no_sync: true,
+            dry_run: false,
+            locked: false,
+            as_json: false,
+            quiet: 1,
+            plain: true,
+        })
+        .unwrap();
+        assert!(matches!(outcome, Outcome::Success));
+        let added = fs::read_to_string(&path).unwrap();
+        assert!(added.contains("  - source: /abs/extra\n    skills:\n      - extra-verify\n  # trailing note about skills\n"));
+
+        let outcome = run(&RemoveOptions {
+            source: "/abs/extra",
+            skills: &[],
+            mcps: &[],
+            commands: &[],
+            instructions: &[],
+            agents: &[],
+            plugins: &[],
+            git_ref: None,
+            branch: None,
+            sub_dir: None,
+            config: Some(&config),
+            scope_override: None,
+            no_sync: true,
+            dry_run: false,
+            locked: false,
+            as_json: false,
+            quiet: 1,
+            plain: true,
+        })
+        .unwrap();
+        assert!(matches!(outcome, Outcome::Success));
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+}
