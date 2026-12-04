@@ -79,7 +79,6 @@ test-site:
 update: update-package update-site
 
 update-package:
-    cargo upgrade --incompatible
     cargo update
 
 update-site:
