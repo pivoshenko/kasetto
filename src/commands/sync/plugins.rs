@@ -10,7 +10,7 @@
 //! never recorded, so pruning cannot delete it. `codex-marketplace` does the same
 //! for a marketplace Kasetto added to Codex.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -23,8 +23,8 @@ use crate::plugins::codex::{
     parse_marketplace_added, plugin_cached, plugin_state,
 };
 use crate::plugins::{
-    declared_source_hash, marketplace_source, plugin_enabled, plugin_id, plugin_value,
-    read_marketplace, remove_locked, source_hash, write_plugins,
+    Marketplace, MarketplacePlugin, declared_source_hash, marketplace_source, plugin_enabled,
+    plugin_id, plugin_value, read_marketplace, remove_locked, source_hash, write_plugins,
 };
 use crate::source::materialize_source;
 use crate::ui::with_spinner_transient;
@@ -256,56 +256,24 @@ fn sync_with(
             }
         };
 
-        let selected: Vec<&crate::plugins::MarketplacePlugin> = match &src.plugins {
-            PluginsField::Wildcard(s) if s == "*" => marketplace.plugins.iter().collect(),
-            PluginsField::Wildcard(s) => {
+        let (selected, missing) = match select(src, &marketplace) {
+            Ok(s) => s,
+            Err(why) => {
                 protect(&mut desired_ids);
-                broken(
-                    summary,
-                    actions,
-                    &src.source,
-                    "plugin",
-                    format!("invalid plugins value \"{s}\": expected \"*\" or a list"),
-                );
+                broken(summary, actions, &src.source, "plugin", why);
                 continue;
             }
-            PluginsField::List(names) => {
-                let mut out = Vec::new();
-                for name in names {
-                    match marketplace.plugins.iter().find(|p| &p.name == name) {
-                        Some(p) => out.push(p),
-                        None => {
-                            desired_ids.insert(plugin_asset_id(&src.source, name));
-                            let msg = if marketplace.invalid.contains(name) {
-                                format!(
-                                    "plugin name `{name}` in marketplace `{}` is not a valid plugin id",
-                                    marketplace.name
-                                )
-                            } else {
-                                let known: Vec<&str> = marketplace
-                                    .plugins
-                                    .iter()
-                                    .map(|p| p.name.as_str())
-                                    .collect();
-                                format!(
-                                    "plugin `{name}` is not in marketplace `{}` (it has: {})",
-                                    marketplace.name,
-                                    known.join(", ")
-                                )
-                            };
-                            broken(
-                                summary,
-                                actions,
-                                &src.source,
-                                &format!("plugin:{name}"),
-                                msg,
-                            );
-                        }
-                    }
-                }
-                out
-            }
         };
+        for (name, why) in missing {
+            desired_ids.insert(plugin_asset_id(&src.source, &name));
+            broken(
+                summary,
+                actions,
+                &src.source,
+                &format!("plugin:{name}"),
+                why,
+            );
+        }
 
         if ctx.locked
             && let Some(msg) = locked_drift(
@@ -365,6 +333,116 @@ fn sync_with(
         let _ = fs::remove_dir_all(d);
     }
     Ok(codex.warnings)
+}
+
+/// Each plugin the config names that a marketplace does not have, with why.
+type Missing = Vec<(String, String)>;
+
+/// The plugins `src` selects from `marketplace`, and the ones it names that
+/// `marketplace` lacks. `Err` means the `plugins:` value itself is invalid.
+fn select<'m>(
+    src: &PluginSourceSpec,
+    marketplace: &'m Marketplace,
+) -> std::result::Result<(Vec<&'m MarketplacePlugin>, Missing), String> {
+    let names = match &src.plugins {
+        PluginsField::Wildcard(s) if s == "*" => {
+            return Ok((marketplace.plugins.iter().collect(), Vec::new()));
+        }
+        PluginsField::Wildcard(s) => {
+            return Err(format!(
+                "invalid plugins value \"{s}\": expected \"*\" or a list"
+            ));
+        }
+        PluginsField::List(names) => names,
+    };
+    let mut found = Vec::new();
+    let mut missing = Vec::new();
+    for name in names {
+        match marketplace.plugins.iter().find(|p| &p.name == name) {
+            Some(p) => found.push(p),
+            None => {
+                let why = if marketplace.invalid.contains(name) {
+                    format!(
+                        "plugin name `{name}` in marketplace `{}` is not a valid plugin id",
+                        marketplace.name
+                    )
+                } else {
+                    let known: Vec<&str> = marketplace
+                        .plugins
+                        .iter()
+                        .map(|p| p.name.as_str())
+                        .collect();
+                    format!(
+                        "plugin `{name}` is not in marketplace `{}` (it has: {})",
+                        marketplace.name,
+                        known.join(", ")
+                    )
+                };
+                missing.push((name.clone(), why));
+            }
+        }
+    }
+    Ok((found, missing))
+}
+
+/// The `plugin` entries `kst lock` pins for `src` from its fetched tree at
+/// `root`, without touching a settings file or running `codex`.
+///
+/// An entry the lock already holds is also what a sync judges key ownership and
+/// Codex's install by, so only its hash and revision move, and a moved hash on a
+/// plugin Kasetto installed in Codex is cleared, so the next sync refetches and
+/// reinstalls it there. A new entry claims no settings file: the sync records
+/// the ones it sets the key in, never one the user set first.
+pub(crate) fn lock_entries(
+    src: &PluginSourceSpec,
+    root: &Path,
+    source_revision: &str,
+    targets: &[PluginTarget],
+    scope_root: &Path,
+    prev: &BTreeMap<String, AssetEntry>,
+) -> Result<Vec<(String, AssetEntry)>> {
+    let failed = |why: String| crate::error::err(format!("{}: {why}", src.source));
+    let marketplace = read_marketplace(root)?;
+    let (selected, missing) = select(src, &marketplace).map_err(failed)?;
+    if let Some((_, why)) = missing.into_iter().next() {
+        return Err(failed(why));
+    }
+    let codex = targets.iter().find_map(|t| match t {
+        PluginTarget::Codex { config } => Some(config),
+        PluginTarget::Settings { .. } => None,
+    });
+    selected
+        .into_iter()
+        .map(|p| {
+            let id = plugin_asset_id(&src.source, &p.name);
+            let hash = p.hash(root)?;
+            let entry = match prev.get(&id).filter(|a| a.kind == PLUGIN) {
+                Some(a) => {
+                    let in_codex =
+                        codex.is_some_and(|c| dests_of(a, scope_root).iter().any(|d| d == c));
+                    AssetEntry {
+                        hash: if in_codex && a.hash != hash {
+                            String::new()
+                        } else {
+                            hash
+                        },
+                        source_revision: source_revision.to_string(),
+                        ..a.clone()
+                    }
+                }
+                None => AssetEntry {
+                    kind: PLUGIN.into(),
+                    name: plugin_id(&p.name, &marketplace.name),
+                    hash,
+                    source: src.source.clone(),
+                    destination: String::new(),
+                    source_revision: source_revision.to_string(),
+                    has_secrets: false,
+                },
+            };
+            Ok((id, entry))
+        })
+        .collect()
 }
 
 /// One source's resolved marketplace and the plugins to enable from it. A
@@ -1155,7 +1233,8 @@ fn needs_fetch(src: &PluginSourceSpec, desired: &[String], lock: &LockFile) -> b
             .filter(|a| a.kind == PLUGIN)
         {
             None => true,
-            // An empty hash means `kst lock` repinned the ref without fetching
+            // An empty hash means `kst lock` left content it could not vouch for: a
+            // moved ref it did not refetch, or new content for a Codex install
             Some(a) => {
                 a.hash.is_empty()
                     || (!a.source_revision.is_empty() && a.source_revision != expected)
@@ -3246,7 +3325,7 @@ mod tests {
         apply(&v1, &plan_at(&v1, "v1", "h1"), &mut lock);
 
         let v2 = cfg_at("v2");
-        crate::commands::lock::refresh_asset_revisions(&mut lock, &v2);
+        crate::commands::lock::refresh_plugin_revisions(&mut lock, &v2);
         let s = apply(&v2, &plan_at(&v2, "v2", "h2"), &mut lock);
 
         assert_eq!((s.updated, s.broken), (1, 0));

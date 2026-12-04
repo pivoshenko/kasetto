@@ -7,25 +7,23 @@ use std::path::PathBuf;
 
 use crate::error::{Result, err};
 use crate::fsops::{hash_file, now_unix, relativize_dest, resolve_command_targets};
-use crate::lock::LockFile;
+use crate::lock::{AssetEntry, LockFile};
 use crate::model::{Action, CommandTarget, CommandsField, Summary};
-use crate::prompts::{apply_command, destination_path};
+use crate::prompts::{apply_command, command_installed, destination_path};
 use crate::source::{discover_commands, materialize_source, resolve_command_entry};
 use crate::ui::with_spinner_transient;
 
 use super::{
-    StaleEntry, SyncContext, locked_drift, plan_materialize, remove_stale as remove_stale_shared,
-    sync_label_with, update_active_for_source,
+    Selected, StaleEntry, SyncContext, lockable, locked_drift, plan_materialize,
+    remove_stale as remove_stale_shared, sync_label_with, update_active_for_source,
 };
 
 struct PendingCommand {
-    source: String,
-    name: String,
     src_path: PathBuf,
-    hash: String,
     asset_id: String,
     is_new: bool,
-    source_revision: String,
+    /// What the lock records once the command is written.
+    entry: AssetEntry,
 }
 
 pub(super) fn sync_commands(
@@ -131,71 +129,25 @@ pub(super) fn sync_commands(
         // it as the root would miss commands under a `sub-dir`
         let root = materialized.source_root.as_path();
 
-        let selected: Vec<(String, PathBuf)> = match &src.commands {
-            CommandsField::Wildcard(s) if s == "*" => match discover_commands(root) {
-                Ok(map) => map.into_iter().collect(),
-                Err(e) => {
-                    summary.broken += 1;
-                    actions.push(Action {
-                        source: Some(src.source.clone()),
-                        skill: Some("command".into()),
-                        status: "broken".into(),
-                        error: Some(e.to_string()),
-                    });
-                    if let Some(d) = materialized.cleanup_dir {
-                        cleanup_dirs.push(d);
-                    }
-                    continue;
-                }
-            },
-            CommandsField::Wildcard(s) => {
+        let selected = match select(src, root) {
+            Ok(selected) => {
+                selected.report_broken(&src.source, summary, actions);
+                selected.found
+            }
+            Err(why) => {
                 summary.broken += 1;
                 actions.push(Action {
                     source: Some(src.source.clone()),
                     skill: Some("command".into()),
                     status: "broken".into(),
-                    error: Some(format!(
-                        "invalid commands value \"{s}\": expected \"*\" or a list"
-                    )),
+                    error: Some(why),
                 });
                 if let Some(d) = materialized.cleanup_dir {
                     cleanup_dirs.push(d);
                 }
                 continue;
             }
-            CommandsField::List(entries) => {
-                let mut out = Vec::new();
-                for entry in entries {
-                    let entry_name = match entry {
-                        crate::model::CommandEntry::Name(n) => n.clone(),
-                        crate::model::CommandEntry::Obj { name, .. } => name.clone(),
-                    };
-                    match resolve_command_entry(root, entry) {
-                        Ok(pair) => out.push(pair),
-                        Err(e) => {
-                            summary.broken += 1;
-                            actions.push(Action {
-                                source: Some(src.source.clone()),
-                                skill: Some(entry_name),
-                                status: "broken".into(),
-                                error: Some(e.to_string()),
-                            });
-                        }
-                    }
-                }
-                out
-            }
         };
-
-        if selected.is_empty() && matches!(&src.commands, CommandsField::Wildcard(s) if s == "*") {
-            summary.broken += 1;
-            actions.push(Action {
-                source: Some(src.source.clone()),
-                skill: Some("command".into()),
-                status: "broken".into(),
-                error: Some("no commands found in source (expected commands/*.md)".into()),
-            });
-        }
 
         if ctx.locked
             && let Some(msg) = locked_drift(
@@ -231,8 +183,15 @@ pub(super) fn sync_commands(
             desired_ids.insert(asset_id.clone());
             let row_first = first_in_run;
             first_in_run = false;
-            let hash = match hash_file(&src_path) {
-                Ok(h) => h,
+            let entry = match lock_entry(
+                &src.source,
+                &name,
+                &src_path,
+                &materialized.source_revision,
+                &targets,
+                &ctx.scope_root,
+            ) {
+                Ok((_, entry)) => entry,
                 Err(e) => {
                     summary.broken += 1;
                     actions.push(Action {
@@ -246,13 +205,17 @@ pub(super) fn sync_commands(
             };
 
             // Decide unchanged vs pending. Unchanged requires: stored hash matches
-            // AND every expected destination file exists
-            let expected_paths: Vec<PathBuf> =
-                targets.iter().map(|t| destination_path(t, &name)).collect();
+            // AND every destination holds what the source renders to, since
+            // `kst lock` can move the stored hash without installing anything
             let existing = lock.get_tracked_asset("command", &asset_id);
             let is_unchanged = existing
                 .as_ref()
-                .map(|(h, _)| h == &hash && expected_paths.iter().all(|p| p.exists()))
+                .map(|(h, _)| {
+                    h == &entry.hash
+                        && targets
+                            .iter()
+                            .all(|t| command_installed(&src_path, t, &name))
+                })
                 .unwrap_or(false);
 
             if is_unchanged {
@@ -269,13 +232,10 @@ pub(super) fn sync_commands(
                 })?;
             } else {
                 pending.push(PendingCommand {
-                    source: src.source.clone(),
-                    name,
                     src_path,
-                    hash,
                     asset_id,
                     is_new: existing.is_none(),
-                    source_revision: materialized.source_revision.clone(),
+                    entry,
                 });
             }
         }
@@ -303,6 +263,102 @@ pub(super) fn sync_commands(
         let _ = fs::remove_dir_all(d);
     }
     Ok(())
+}
+
+/// The commands `src` selects from its fetched tree at `root`. `Err` means the
+/// whole source is unusable.
+fn select(
+    src: &crate::model::CommandSourceSpec,
+    root: &std::path::Path,
+) -> std::result::Result<Selected, String> {
+    let mut selected = Selected::default();
+    match &src.commands {
+        CommandsField::Wildcard(s) if s == "*" => {
+            selected.found = discover_commands(root)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .collect();
+            if selected.found.is_empty() {
+                selected.broken.push((
+                    "command".into(),
+                    "no commands found in source (expected commands/*.md)".into(),
+                ));
+            }
+        }
+        CommandsField::Wildcard(s) => {
+            return Err(format!(
+                "invalid commands value \"{s}\": expected \"*\" or a list"
+            ));
+        }
+        CommandsField::List(entries) => {
+            for entry in entries {
+                match resolve_command_entry(root, entry) {
+                    Ok(pair) => selected.found.push(pair),
+                    Err(e) => {
+                        let name = match entry {
+                            crate::model::CommandEntry::Name(n) => n,
+                            crate::model::CommandEntry::Obj { name, .. } => name,
+                        };
+                        selected.broken.push((name.clone(), e.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    Ok(selected)
+}
+
+/// The lock entry a sync records once command `name` is written to every
+/// target: the hash of its source file and each install path relative to
+/// `scope_root`.
+fn lock_entry(
+    source: &str,
+    name: &str,
+    src_path: &std::path::Path,
+    source_revision: &str,
+    targets: &[CommandTarget],
+    scope_root: &std::path::Path,
+) -> Result<(String, AssetEntry)> {
+    let destination: Vec<String> = targets
+        .iter()
+        .map(|t| relativize_dest(&destination_path(t, name), scope_root))
+        .collect();
+    Ok((
+        format!("command::{source}::{name}"),
+        AssetEntry {
+            kind: "command".into(),
+            name: name.to_string(),
+            hash: hash_file(src_path)?,
+            source: source.to_string(),
+            destination: destination.join(","),
+            source_revision: source_revision.to_string(),
+            has_secrets: false,
+        },
+    ))
+}
+
+/// The lock entries a sync records for every command `src` selects from its
+/// fetched tree at `root`, computed without writing any destination.
+pub(crate) fn lock_entries(
+    src: &crate::model::CommandSourceSpec,
+    root: &std::path::Path,
+    source_revision: &str,
+    targets: &[CommandTarget],
+    scope_root: &std::path::Path,
+) -> Result<Vec<(String, AssetEntry)>> {
+    lockable(&src.source, select(src, root))?
+        .iter()
+        .map(|(name, path)| {
+            lock_entry(
+                &src.source,
+                name,
+                path,
+                source_revision,
+                targets,
+                scope_root,
+            )
+        })
+        .collect()
 }
 
 /// Desired command names for a source, derived without any network access.
@@ -416,9 +472,10 @@ fn apply_pending(
 ) -> Result<()> {
     let mut last_source = String::new();
     for p in pending {
-        let first_in_run = p.source != last_source;
-        last_source = p.source.clone();
-        let label = sync_label_with(&p.name, &p.source, ctx.plain, first_in_run);
+        let (source, name) = (&p.entry.source, &p.entry.name);
+        let first_in_run = *source != last_source;
+        last_source = source.clone();
+        let label = sync_label_with(name, source, ctx.plain, first_in_run);
         with_spinner_transient(ctx.animate, ctx.plain, &label, || {
             let status = if !p.is_new {
                 if ctx.dry_run {
@@ -433,30 +490,15 @@ fn apply_pending(
             };
 
             if !ctx.dry_run {
-                let mut written: Vec<String> = Vec::new();
                 for target in targets {
-                    let dest = apply_command(&p.src_path, target, &p.name).map_err(|e| {
+                    apply_command(&p.src_path, target, name).map_err(|e| {
                         err(format!(
-                            "failed to apply command `{}` to {}: {e}",
-                            p.name,
+                            "failed to apply command `{name}` to {}: {e}",
                             target.path.display()
                         ))
                     })?;
-                    written.push(relativize_dest(&dest, &ctx.scope_root));
                 }
-                let dest_csv = written.join(",");
-                lock.save_tracked_asset(
-                    &p.asset_id,
-                    crate::lock::AssetEntry {
-                        kind: "command".into(),
-                        name: p.name.clone(),
-                        hash: p.hash.clone(),
-                        source: p.source.clone(),
-                        destination: dest_csv,
-                        source_revision: p.source_revision.clone(),
-                        has_secrets: false,
-                    },
-                );
+                lock.save_tracked_asset(&p.asset_id, p.entry.clone());
             }
 
             if status.contains("install") {
@@ -465,8 +507,8 @@ fn apply_pending(
                 summary.updated += 1;
             }
             actions.push(Action {
-                source: Some(p.source.clone()),
-                skill: Some(format!("command:{}", p.name)),
+                source: Some(source.clone()),
+                skill: Some(format!("command:{name}")),
                 status: status.into(),
                 error: None,
             });

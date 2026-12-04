@@ -17,19 +17,30 @@ pub(crate) use transform::destination_path;
 ///
 /// Returns the absolute path of the written file.
 pub(crate) fn apply_command(source: &Path, target: &CommandTarget, name: &str) -> Result<PathBuf> {
+    let rendered = render_command(source, target)?;
+    let dest = destination_path(target, name);
+    transform::ensure_parent_dirs(&dest)?;
+    fs::write(&dest, rendered)
+        .map_err(|e| err(format!("failed to write command {}: {e}", dest.display())))?;
+    Ok(dest)
+}
+
+/// Whether `target` holds command `name` exactly as [`apply_command`] would
+/// write it from `source`.
+pub(crate) fn command_installed(source: &Path, target: &CommandTarget, name: &str) -> bool {
+    render_command(source, target).is_ok_and(|rendered| {
+        fs::read_to_string(destination_path(target, name)).is_ok_and(|on_disk| on_disk == rendered)
+    })
+}
+
+fn render_command(source: &Path, target: &CommandTarget) -> Result<String> {
     let text = fs::read_to_string(source).map_err(|e| {
         err(format!(
             "failed to read command source {}: {e}",
             source.display()
         ))
     })?;
-    let parsed = parse(&text)?;
-    let rendered = transform::render(&parsed, target.format);
-    let dest = destination_path(target, name);
-    transform::ensure_parent_dirs(&dest)?;
-    fs::write(&dest, rendered)
-        .map_err(|e| err(format!("failed to write command {}: {e}", dest.display())))?;
-    Ok(dest)
+    Ok(transform::render(&parse(&text)?, target.format))
 }
 
 #[cfg(test)]

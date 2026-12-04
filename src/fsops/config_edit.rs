@@ -123,18 +123,7 @@ pub(crate) fn insert_item(text: &str, section: Section, item: &SourceItem) -> Re
             let items = parse_items(&lines, idx + 1, sec_end);
             let indent = items.first().map(|it| it.indent).unwrap_or(2);
 
-            // Append after the last item's real content, letting trailing blank
-            // lines and floating comments stay below the freshly inserted item
-            let mut insert_at = items.last().map(|it| it.end).unwrap_or(idx + 1);
-            while insert_at > idx + 1 {
-                let prev = lines[insert_at - 1].trim_start();
-                if prev.is_empty() || prev.starts_with('#') {
-                    insert_at -= 1;
-                } else {
-                    break;
-                }
-            }
-
+            let insert_at = items.last().map(|it| it.end).unwrap_or(idx + 1);
             let block = render_item(item, indent, section);
             splice(&mut lines, insert_at, block);
         }
@@ -267,10 +256,10 @@ pub(crate) fn remove_names(
     let mut has_object = false;
     #[allow(clippy::needless_range_loop)]
     for i in fidx + 1..iend {
-        let t = lines[i].trim_start();
-        if t.is_empty() {
+        if is_blank_or_comment(&lines[i]) {
             continue;
         }
+        let t = lines[i].trim_start();
         if indent_of(&lines[i]) <= findent {
             break;
         }
@@ -429,14 +418,21 @@ fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
+fn is_blank_or_comment(line: &str) -> bool {
+    let t = line.trim_start();
+    t.is_empty() || t.starts_with('#')
+}
+
 fn is_dash(line: &str) -> bool {
     let t = line.trim_start();
     t == "-" || t.starts_with("- ")
 }
 
 /// Parse the sequence items directly under a section. Items are the dash lines
-/// at the shallowest dash indentation; each spans up to the next sibling item
-/// (or the section end). Nested sequences (deeper dashes) stay inside an item.
+/// at the shallowest dash indentation; each spans up to its last content line
+/// before the next sibling item (or the section end). Blank and comment lines
+/// trailing an item belong to what follows, so an insert lands above them and
+/// a removal keeps them. Nested sequences (deeper dashes) stay inside an item.
 fn parse_items(lines: &[String], sec_start: usize, sec_end: usize) -> Vec<ParsedItem> {
     let dashes: Vec<usize> = (sec_start..sec_end)
         .filter(|&i| is_dash(&lines[i]))
@@ -451,7 +447,10 @@ fn parse_items(lines: &[String], sec_start: usize, sec_end: usize) -> Vec<Parsed
 
     let mut items = Vec::with_capacity(starts.len());
     for (k, &start) in starts.iter().enumerate() {
-        let end = starts.get(k + 1).copied().unwrap_or(sec_end);
+        let mut end = starts.get(k + 1).copied().unwrap_or(sec_end);
+        while end > start + 1 && is_blank_or_comment(&lines[end - 1]) {
+            end -= 1;
+        }
         let (source, pin, sub_dir) = extract_fields(lines, start, end);
         items.push(ParsedItem {
             start,
@@ -883,6 +882,120 @@ mod tests {
         .unwrap();
         assert_eq!(outcome, RemoveOutcome::WholeItem);
         assert_eq!(out, "mcps:\n");
+    }
+
+    const COMMENTED: &str = "scope: project\n\
+        agent: [claude-code]\n\
+        skills:\n\
+        \x20 - source: /abs/pack\n\
+        \x20   skills: \"*\"\n\
+        \x20 - source: /abs/extra\n\
+        \x20   skills:\n\
+        \x20     - extra-verify\n\
+        \x20 # trailing note about skills\n\
+        \n\
+        # commands come next\n\
+        commands:\n\
+        \x20 - source: /abs/pack\n\
+        \x20   commands: \"*\"\n";
+
+    const COMMENTED_WITHOUT_EXTRA: &str = "scope: project\n\
+        agent: [claude-code]\n\
+        skills:\n\
+        \x20 - source: /abs/pack\n\
+        \x20   skills: \"*\"\n\
+        \x20 # trailing note about skills\n\
+        \n\
+        # commands come next\n\
+        commands:\n\
+        \x20 - source: /abs/pack\n\
+        \x20   commands: \"*\"\n";
+
+    #[test]
+    fn remove_last_item_keeps_trailing_comments_before_next_key() {
+        let (out, removed) =
+            remove_item(COMMENTED, Section::Skills, "/abs/extra", None, None).unwrap();
+        assert!(removed);
+        assert_eq!(out, COMMENTED_WITHOUT_EXTRA);
+    }
+
+    #[test]
+    fn remove_last_name_keeps_trailing_comments_before_next_key() {
+        let (out, outcome) = remove_names(
+            COMMENTED,
+            Section::Skills,
+            "/abs/extra",
+            None,
+            None,
+            &["extra-verify".into()],
+        )
+        .unwrap();
+        assert_eq!(outcome, RemoveOutcome::WholeItem);
+        assert_eq!(out, COMMENTED_WITHOUT_EXTRA);
+    }
+
+    #[test]
+    fn remove_middle_item_keeps_comment_above_next_item() {
+        let text = "skills:\n  - source: https://x/a\n    skills: \"*\"\n\n  # about b\n  - source: https://x/b\n    skills: \"*\"\n";
+        let (out, removed) = remove_item(text, Section::Skills, "https://x/a", None, None).unwrap();
+        assert!(removed);
+        assert_eq!(
+            out,
+            "skills:\n\n  # about b\n  - source: https://x/b\n    skills: \"*\"\n"
+        );
+    }
+
+    #[test]
+    fn insert_then_remove_round_trips_byte_identical() {
+        let originals = [
+            COMMENTED_WITHOUT_EXTRA,
+            // A trailing comment indented like the item's own fields
+            "skills:\n  - source: https://x/a\n    skills: \"*\"\n    # note\n\nagent: cursor\n",
+            "skills:\n  - source: https://x/a\n    skills: \"*\"\n",
+        ];
+        let item = SourceItem {
+            source: "/abs/extra".into(),
+            pin: Pin::None,
+            sub_dir: None,
+            selector: Selector::Names(vec!["extra-verify".into()]),
+        };
+        for original in originals {
+            let added = insert_item(original, Section::Skills, &item).unwrap();
+            let (out, removed) =
+                remove_item(&added, Section::Skills, "/abs/extra", None, None).unwrap();
+            assert!(removed);
+            assert_eq!(out, original);
+            let (out, outcome) = remove_names(
+                &added,
+                Section::Skills,
+                "/abs/extra",
+                None,
+                None,
+                &["extra-verify".into()],
+            )
+            .unwrap();
+            assert_eq!(outcome, RemoveOutcome::WholeItem);
+            assert_eq!(out, original);
+        }
+    }
+
+    #[test]
+    fn remove_names_reads_past_a_comment_between_names() {
+        let text = "skills:\n  - source: https://x/a\n    skills:\n      - alpha\n    # beta is pinned\n      - beta\n";
+        let (out, outcome) = remove_names(
+            text,
+            Section::Skills,
+            "https://x/a",
+            None,
+            None,
+            &["alpha".into()],
+        )
+        .unwrap();
+        assert_eq!(outcome, RemoveOutcome::Names(vec!["alpha".into()]));
+        assert_eq!(
+            out,
+            "skills:\n  - source: https://x/a\n    skills:\n    # beta is pinned\n      - beta\n"
+        );
     }
 
     #[test]

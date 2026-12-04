@@ -19,7 +19,7 @@ use crate::source::{discover_mcps, materialize_source, resolve_mcp_entry};
 use crate::ui::with_spinner_transient;
 
 use super::{
-    StaleEntry, SyncContext, file_name_str, locked_drift, plan_materialize,
+    Selected, StaleEntry, SyncContext, file_name_str, lockable, locked_drift, plan_materialize,
     remove_stale as remove_stale_shared, sync_label_with, update_active_for_source,
 };
 
@@ -192,15 +192,18 @@ pub(super) fn sync_mcps(
         // a cache-served `ref:` source (which has no stage dir, so `cleanup_dir`
         // is `None`). `cleanup_dir` is only a teardown handle, never the root
         let root = materialized.source_root.as_path();
-        let mcps = match resolve_source_mcps(root, src, &mut run) {
-            Some(mcps) => mcps,
-            None => {
-                if let Some(d) = materialized.cleanup_dir {
-                    let _ = fs::remove_dir_all(d);
-                }
-                continue;
+        let selected = select(src, root).unwrap_or_else(|why| Selected {
+            found: Vec::new(),
+            broken: vec![("mcp".into(), why)],
+        });
+        selected.report_broken(&src.source, run.summary, run.actions);
+        if selected.found.is_empty() {
+            if let Some(d) = materialized.cleanup_dir {
+                let _ = fs::remove_dir_all(d);
             }
-        };
+            continue;
+        }
+        let mcps = selected.found;
 
         if ctx.locked
             && let Some(msg) = locked_drift(
@@ -209,7 +212,7 @@ pub(super) fn sync_mcps(
                 &desired_file_names,
                 &mcps
                     .iter()
-                    .map(|p| (file_name_str(p), hash_file(p).unwrap_or_default()))
+                    .map(|(n, p)| (n.clone(), hash_file(p).unwrap_or_default()))
                     .collect::<Vec<_>>(),
                 |n| {
                     let id = format!("mcp::{}::{n}", src.source);
@@ -395,71 +398,64 @@ fn honor_from_lock(
     Ok(())
 }
 
-/// Resolve the MCP file paths a source contributes, or `None` when the whole
-/// source is broken (an unresolvable `mcps:` value, or no MCP files at all).
+/// The MCP files `src` selects from its fetched tree at `root`, each by file
+/// name. `Err` means the whole source is unusable, and so is one that yields
+/// no file, which carries a `broken` entry saying so.
 ///
 /// A single unresolvable entry inside a `List` is reported as broken on its own
 /// and skipped, leaving the rest of the source to sync.
-fn resolve_source_mcps(
-    root: &Path,
-    src: &crate::model::McpSourceSpec,
-    run: &mut McpRun<'_>,
-) -> Option<Vec<PathBuf>> {
-    let resolve_result: Result<Vec<PathBuf>> = match &src.mcps {
-        McpsField::Wildcard(s) if s == "*" => discover_mcps(root),
-        McpsField::Wildcard(s) => Err(err(format!(
-            "invalid mcps value \"{s}\": expected \"*\" or a list"
-        ))),
+fn select(src: &crate::model::McpSourceSpec, root: &Path) -> std::result::Result<Selected, String> {
+    let mut selected = Selected::default();
+    let paths = match &src.mcps {
+        McpsField::Wildcard(s) if s == "*" => discover_mcps(root).map_err(|e| e.to_string())?,
+        McpsField::Wildcard(s) => {
+            return Err(format!(
+                "invalid mcps value \"{s}\": expected \"*\" or a list"
+            ));
+        }
         McpsField::List(entries) => {
             let mut paths = Vec::new();
             for entry in entries {
-                let name = match entry {
-                    crate::model::McpEntry::Name(n) => n.clone(),
-                    crate::model::McpEntry::Obj { name, .. } => name.clone(),
-                };
                 match resolve_mcp_entry(root, entry) {
                     Ok(p) => paths.push(p),
                     Err(e) => {
-                        run.summary.broken += 1;
-                        run.actions.push(Action {
-                            source: Some(src.source.clone()),
-                            skill: Some(name),
-                            status: "broken".into(),
-                            error: Some(e.to_string()),
-                        });
+                        let name = match entry {
+                            crate::model::McpEntry::Name(n) => n,
+                            crate::model::McpEntry::Obj { name, .. } => name,
+                        };
+                        selected.broken.push((name.clone(), e.to_string()));
                     }
                 }
             }
-            Ok(paths)
+            paths
         }
     };
-    let mcps = match resolve_result {
-        Ok(paths) => paths,
-        Err(e) => {
-            run.summary.broken += 1;
-            run.actions.push(Action {
-                source: Some(src.source.clone()),
-                skill: Some("mcp".into()),
-                status: "broken".into(),
-                error: Some(e.to_string()),
-            });
-            return None;
-        }
-    };
-    if mcps.is_empty() {
-        run.summary.broken += 1;
-        run.actions.push(Action {
-            source: Some(src.source.clone()),
-            skill: Some("mcp".into()),
-            status: "broken".into(),
-            error: Some(
-                "no MCP JSON files found in source (expected .mcp.json, mcp.json, or mcps/*.json)"
-                    .into(),
-            ),
-        });
-        return None;
+    if paths.is_empty() {
+        selected.broken.push((
+            "mcp".into(),
+            "no MCP JSON files found in source (expected .mcp.json, mcp.json, or mcps/*.json)"
+                .into(),
+        ));
     }
-    Some(mcps)
+    selected.found = paths.into_iter().map(|p| (file_name_str(&p), p)).collect();
+    Ok(selected)
+}
+
+/// The lock entries a sync records for every MCP file `src` selects from its
+/// fetched tree at `root`, computed without writing any settings file or
+/// resolving any secret.
+pub(crate) fn lock_entries(
+    src: &crate::model::McpSourceSpec,
+    root: &Path,
+    source_revision: &str,
+) -> Result<Vec<(String, AssetEntry)>> {
+    lockable(&src.source, select(src, root))?
+        .iter()
+        .map(|(_, path)| {
+            let pending = pending_from_file(&src.source, path, source_revision)?;
+            Ok((pending.asset_id.clone(), pending.lock_entry()))
+        })
+        .collect()
 }
 
 /// Classify every MCP file a fetched source contributes.
@@ -468,19 +464,18 @@ fn process_source_files(
     lock: &LockFile,
     mcp_settings_list: &[McpSettingsTarget],
     src: &crate::model::McpSourceSpec,
-    mcps: &[PathBuf],
+    mcps: &[(String, PathBuf)],
     source_revision: &str,
     run: &mut McpRun<'_>,
 ) -> Result<()> {
     let mut first_in_run = true;
-    for mcp_path in mcps {
-        let file_name = file_name_str(mcp_path);
+    for (file_name, mcp_path) in mcps {
         let row_first = first_in_run;
         first_in_run = false;
         // Scope `--update <name>` to the file actually named. A source can
         // hold several MCP files; rotating one (force-remerge with overwrite)
         // must not clobber hand-edited servers from the source's other files
-        let file_update = update_active_for_source(ctx, &src.source, &update_aliases(&file_name));
+        let file_update = update_active_for_source(ctx, &src.source, &update_aliases(file_name));
         let classified = classify_mcp_file(
             ctx,
             lock,
@@ -511,7 +506,7 @@ fn process_source_files(
                 if has_secrets {
                     run.secrets_need_update = true;
                 }
-                let label = sync_label_with(&file_name, &src.source, ctx.plain, row_first);
+                let label = sync_label_with(file_name, &src.source, ctx.plain, row_first);
                 with_spinner_transient(ctx.animate, ctx.plain, &label, || {
                     run.summary.unchanged += 1;
                     run.actions.push(Action {
@@ -594,7 +589,16 @@ fn classify_mcp_file(
 ) -> Result<(String, McpFileOutcome)> {
     // `update_active` here is scoped to *this* file (see the caller): true only
     // when a plain `--update` ran or `--update <name>` named this file
-    let file_name = file_name_str(mcp_path);
+    let entry = pending_from_file(source, mcp_path, source_revision)?;
+    let asset_id = entry.asset_id.clone();
+    let outcome = classify_mcp_servers(ctx, lock, mcp_settings_list, entry, update_active)?;
+    Ok((asset_id, outcome))
+}
+
+/// Hash and parse one MCP file into the pack a sync merges. The hash is of the
+/// file as the source ships it, placeholders and all, so no resolved secret
+/// reaches the lock.
+fn pending_from_file(source: &str, mcp_path: &Path, source_revision: &str) -> Result<PendingMcp> {
     let hash = hash_file(mcp_path)?;
     let mcp_text = fs::read_to_string(mcp_path)?;
     let mcp_val: serde_json::Value = serde_json::from_str(&mcp_text)?;
@@ -603,10 +607,13 @@ fn classify_mcp_file(
         .and_then(|v| v.as_object())
         .cloned()
         .unwrap_or_default();
-    let entry = PendingMcp::new(source, file_name, servers, hash, source_revision)?;
-    let asset_id = entry.asset_id.clone();
-    let outcome = classify_mcp_servers(ctx, lock, mcp_settings_list, entry, update_active)?;
-    Ok((asset_id, outcome))
+    PendingMcp::new(
+        source,
+        file_name_str(mcp_path),
+        servers,
+        hash,
+        source_revision,
+    )
 }
 
 fn classify_inline_mcp(
@@ -652,9 +659,12 @@ fn classify_mcp_servers(
     // A secret-bearing entry under `--update` is re-merged even when unchanged,
     // so a secret rotated only in env/credentials.yaml propagates
     pending.overwrite = update_active && pending.has_secrets;
+    // The recorded names are the ones last merged: `kst lock` keeps them across a
+    // repin, so a pack that dropped a server still installs and removes it
     let is_unchanged = !pending.overwrite
-        && existing.as_ref().is_some_and(|(hash, _)| {
+        && existing.as_ref().is_some_and(|(hash, names)| {
             hash == &pending.hash
+                && *names == pending.server_names.join(",")
                 && mcp_settings_list
                     .iter()
                     .all(|target| servers_present_in_settings(&pending.server_names, target))

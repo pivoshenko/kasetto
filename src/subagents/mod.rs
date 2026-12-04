@@ -23,13 +23,7 @@ pub(crate) fn apply_agent(
     target: &AgentTarget,
     name: &str,
 ) -> Result<(PathBuf, Vec<String>)> {
-    let text = fs::read_to_string(source).map_err(|e| {
-        err(format!(
-            "failed to read agent source {}: {e}",
-            source.display()
-        ))
-    })?;
-    let rendered = transform::render(&text, name, target.format)?;
+    let rendered = render_agent(source, target, name)?;
     let dest = destination_path(target, name);
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
@@ -37,6 +31,25 @@ pub(crate) fn apply_agent(
     fs::write(&dest, rendered.text)
         .map_err(|e| err(format!("failed to write agent {}: {e}", dest.display())))?;
     Ok((dest, rendered.dropped))
+}
+
+/// Whether `target` holds agent `name` exactly as [`apply_agent`] would write
+/// it from `source`. Silent: dropped fields are the writer's to report.
+pub(crate) fn agent_installed(source: &Path, target: &AgentTarget, name: &str) -> bool {
+    render_agent(source, target, name).is_ok_and(|rendered| {
+        fs::read_to_string(destination_path(target, name))
+            .is_ok_and(|on_disk| on_disk == rendered.text)
+    })
+}
+
+fn render_agent(source: &Path, target: &AgentTarget, name: &str) -> Result<transform::Rendered> {
+    let text = fs::read_to_string(source).map_err(|e| {
+        err(format!(
+            "failed to read agent source {}: {e}",
+            source.display()
+        ))
+    })?;
+    transform::render(&text, name, target.format)
 }
 
 /// Check that a subagent source parses and carries what every format needs,

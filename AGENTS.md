@@ -174,7 +174,15 @@ the cache dir, keyed by lock path, and is safe to delete. Lock location follows 
 for project, `$XDG_DATA_HOME/kasetto/` for global. The `--locked` / `--frozen` / `--update` triad is the
 main branching axis in sync: `--locked` forbids all network access and errors if the lock cannot satisfy
 the config, `--update` re-resolves moving refs (optionally narrowed via `update_only`). They are mutually
-exclusive and rejected up front.
+exclusive and rejected up front. `kst lock` (`commands/lock.rs`) rebuilds every section but the plugin
+kinds from a fresh resolve, building each non-skill entry through its leg's `lock_entries`, the same
+`select` and entry code that leg records with after installing. A non-skill entry is also the sync's
+record of what it installed, which `kst lock` can now move without installing: so a leg judges
+"unchanged" by destination content (`command_installed`, `agent_installed`, `instruction_installed`),
+`lock` clears a moved hash for a remote source, and an MCP entry keeps the server names last merged.
+Plugins go through `lock_entries` too, over the entries the lock keeps and never dropping one (a sync
+prunes keys by it): a new plugin entry claims no settings file, and a moved hash is cleared only on a
+Codex install, the one plugin install a sync runs.
 
 **Sources and caching.** `source/` fetches and extracts a repo tarball for a given ref. `source/hosts.rs`
 classifies hosts and `source/auth.rs` maps them to env-var tokens; there is no login command or stored

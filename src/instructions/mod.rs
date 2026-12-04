@@ -31,35 +31,53 @@ pub(crate) fn apply_instruction(
     source_url: &str,
     name: &str,
 ) -> Result<PathBuf> {
+    let (dest, contents) = render_instruction(source, target, source_url, name)?;
+    transform::ensure_parent_dirs(&dest)?;
+    fs::write(&dest, contents).map_err(|e| {
+        err(format!(
+            "failed to write instruction {}: {e}",
+            dest.display()
+        ))
+    })?;
+    Ok(dest)
+}
+
+/// Whether `target` holds instruction `name` exactly as [`apply_instruction`]
+/// would write it from `source`: for an aggregate file, whether upserting its
+/// managed block would leave the file as it is.
+pub(crate) fn instruction_installed(
+    source: &Path,
+    target: &InstructionTarget,
+    source_url: &str,
+    name: &str,
+) -> bool {
+    render_instruction(source, target, source_url, name).is_ok_and(|(dest, contents)| {
+        fs::read_to_string(dest).is_ok_and(|on_disk| on_disk == contents)
+    })
+}
+
+/// The path `target` installs instruction `name` at, and what that file holds
+/// once it is installed.
+fn render_instruction(
+    source: &Path,
+    target: &InstructionTarget,
+    source_url: &str,
+    name: &str,
+) -> Result<(PathBuf, String)> {
     let text = fs::read_to_string(source).map_err(|e| {
         err(format!(
             "failed to read instruction source {}: {e}",
             source.display()
         ))
     })?;
-    let parsed = parse(&text)?;
-    let content = transform::render(&parsed, target.format);
+    let content = transform::render(&parse(&text)?, target.format);
     let dest = destination_path(target, name);
-    transform::ensure_parent_dirs(&dest)?;
-
-    if target.format.is_aggregate() {
-        let existing = fs::read_to_string(&dest).unwrap_or_default();
-        let merged = transform::upsert_block(&existing, &block_id(source_url, name), &content);
-        fs::write(&dest, merged).map_err(|e| {
-            err(format!(
-                "failed to write instruction {}: {e}",
-                dest.display()
-            ))
-        })?;
-    } else {
-        fs::write(&dest, content).map_err(|e| {
-            err(format!(
-                "failed to write instruction {}: {e}",
-                dest.display()
-            ))
-        })?;
+    if !target.format.is_aggregate() {
+        return Ok((dest, content));
     }
-    Ok(dest)
+    let existing = fs::read_to_string(&dest).unwrap_or_default();
+    let merged = transform::upsert_block(&existing, &block_id(source_url, name), &content);
+    Ok((dest, merged))
 }
 
 /// The token stored in the lock `destination` CSV for one written instruction file:

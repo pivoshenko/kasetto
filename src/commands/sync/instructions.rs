@@ -7,25 +7,26 @@ use std::path::PathBuf;
 
 use crate::error::{Result, err};
 use crate::fsops::{hash_file, now_unix, relativize_dest, resolve_instruction_targets};
-use crate::instructions::{apply_instruction, dest_present, dest_token, teardown_dest};
-use crate::lock::LockFile;
+use crate::instructions::{
+    apply_instruction, dest_present, dest_token, destination_path, instruction_installed,
+    teardown_dest,
+};
+use crate::lock::{AssetEntry, LockFile};
 use crate::model::{Action, InstructionTarget, InstructionsField, Summary};
 use crate::source::{discover_instructions, materialize_source, resolve_instruction_entry};
 use crate::ui::with_spinner_transient;
 
 use super::{
-    StaleEntry, SyncContext, locked_drift, plan_materialize, remove_stale as remove_stale_shared,
-    sync_label_with, update_active_for_source,
+    Selected, StaleEntry, SyncContext, lockable, locked_drift, plan_materialize,
+    remove_stale as remove_stale_shared, sync_label_with, update_active_for_source,
 };
 
 struct PendingInstruction {
-    source: String,
-    name: String,
     src_path: PathBuf,
-    hash: String,
     asset_id: String,
     is_new: bool,
-    source_revision: String,
+    /// What the lock records once the instruction is written.
+    entry: AssetEntry,
 }
 
 pub(super) fn sync_instructions(
@@ -130,75 +131,25 @@ pub(super) fn sync_instructions(
         // discovery root or a configured `sub-dir` would be ignored
         let root = materialized.source_root.as_path();
 
-        let selected: Vec<(String, PathBuf)> = match &src.instructions {
-            InstructionsField::Wildcard(s) if s == "*" => match discover_instructions(root) {
-                Ok(map) => map.into_iter().collect(),
-                Err(e) => {
-                    summary.broken += 1;
-                    actions.push(Action {
-                        source: Some(src.source.clone()),
-                        skill: Some("instruction".into()),
-                        status: "broken".into(),
-                        error: Some(e.to_string()),
-                    });
-                    if let Some(d) = materialized.cleanup_dir {
-                        cleanup_dirs.push(d);
-                    }
-                    continue;
-                }
-            },
-            InstructionsField::Wildcard(s) => {
+        let selected = match select(src, root) {
+            Ok(selected) => {
+                selected.report_broken(&src.source, summary, actions);
+                selected.found
+            }
+            Err(why) => {
                 summary.broken += 1;
                 actions.push(Action {
                     source: Some(src.source.clone()),
                     skill: Some("instruction".into()),
                     status: "broken".into(),
-                    error: Some(format!(
-                        "invalid instructions value \"{s}\": expected \"*\" or a list"
-                    )),
+                    error: Some(why),
                 });
                 if let Some(d) = materialized.cleanup_dir {
                     cleanup_dirs.push(d);
                 }
                 continue;
             }
-            InstructionsField::List(entries) => {
-                let mut out = Vec::new();
-                for entry in entries {
-                    let entry_name = match entry {
-                        crate::model::InstructionEntry::Name(n) => n.clone(),
-                        crate::model::InstructionEntry::Obj { name, .. } => name.clone(),
-                    };
-                    match resolve_instruction_entry(root, entry) {
-                        Ok(pair) => out.push(pair),
-                        Err(e) => {
-                            summary.broken += 1;
-                            actions.push(Action {
-                                source: Some(src.source.clone()),
-                                skill: Some(entry_name),
-                                status: "broken".into(),
-                                error: Some(e.to_string()),
-                            });
-                        }
-                    }
-                }
-                out
-            }
         };
-
-        if selected.is_empty()
-            && matches!(&src.instructions, InstructionsField::Wildcard(s) if s == "*")
-        {
-            summary.broken += 1;
-            actions.push(Action {
-                source: Some(src.source.clone()),
-                skill: Some("instruction".into()),
-                status: "broken".into(),
-                error: Some(
-                    "no instructions found in source (expected instructions/*.md or *.mdc)".into(),
-                ),
-            });
-        }
 
         if ctx.locked
             && let Some(msg) = locked_drift(
@@ -237,8 +188,15 @@ pub(super) fn sync_instructions(
             desired_ids.insert(asset_id.clone());
             let row_first = first_in_run;
             first_in_run = false;
-            let hash = match hash_file(&src_path) {
-                Ok(h) => h,
+            let entry = match lock_entry(
+                &src.source,
+                &name,
+                &src_path,
+                &materialized.source_revision,
+                &targets,
+                &ctx.scope_root,
+            ) {
+                Ok((_, entry)) => entry,
                 Err(e) => {
                     summary.broken += 1;
                     actions.push(Action {
@@ -251,13 +209,17 @@ pub(super) fn sync_instructions(
                 }
             };
 
-            // Unchanged requires: stored hash matches AND every expected
-            // destination is present (for aggregate files, the managed block)
+            // Unchanged requires: stored hash matches AND every destination holds
+            // what the source renders to (for aggregate files, the managed block),
+            // since `kst lock` can move the stored hash without installing anything
             let existing = lock.get_tracked_asset("instructions", &asset_id);
             let is_unchanged = existing
                 .as_ref()
                 .map(|(h, _)| {
-                    h == &hash && targets.iter().all(|t| dest_present(t, &name, &src.source))
+                    h == &entry.hash
+                        && targets
+                            .iter()
+                            .all(|t| instruction_installed(&src_path, t, &src.source, &name))
                 })
                 .unwrap_or(false);
 
@@ -275,13 +237,10 @@ pub(super) fn sync_instructions(
                 })?;
             } else {
                 pending.push(PendingInstruction {
-                    source: src.source.clone(),
-                    name,
                     src_path,
-                    hash,
                     asset_id,
                     is_new: existing.is_none(),
-                    source_revision: materialized.source_revision.clone(),
+                    entry,
                 });
             }
         }
@@ -309,6 +268,102 @@ pub(super) fn sync_instructions(
         let _ = fs::remove_dir_all(d);
     }
     Ok(())
+}
+
+/// The instructions `src` selects from its fetched tree at `root`. `Err` means
+/// the whole source is unusable.
+fn select(
+    src: &crate::model::InstructionSourceSpec,
+    root: &std::path::Path,
+) -> std::result::Result<Selected, String> {
+    let mut selected = Selected::default();
+    match &src.instructions {
+        InstructionsField::Wildcard(s) if s == "*" => {
+            selected.found = discover_instructions(root)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .collect();
+            if selected.found.is_empty() {
+                selected.broken.push((
+                    "instruction".into(),
+                    "no instructions found in source (expected instructions/*.md or *.mdc)".into(),
+                ));
+            }
+        }
+        InstructionsField::Wildcard(s) => {
+            return Err(format!(
+                "invalid instructions value \"{s}\": expected \"*\" or a list"
+            ));
+        }
+        InstructionsField::List(entries) => {
+            for entry in entries {
+                match resolve_instruction_entry(root, entry) {
+                    Ok(pair) => selected.found.push(pair),
+                    Err(e) => {
+                        let name = match entry {
+                            crate::model::InstructionEntry::Name(n) => n,
+                            crate::model::InstructionEntry::Obj { name, .. } => name,
+                        };
+                        selected.broken.push((name.clone(), e.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    Ok(selected)
+}
+
+/// The lock entry a sync records once instruction `name` is written to every
+/// target: the hash of its source file and one `agg:` or `file:` token per
+/// target, holding its path relative to `scope_root`.
+fn lock_entry(
+    source: &str,
+    name: &str,
+    src_path: &std::path::Path,
+    source_revision: &str,
+    targets: &[InstructionTarget],
+    scope_root: &std::path::Path,
+) -> Result<(String, AssetEntry)> {
+    let destination: Vec<String> = targets
+        .iter()
+        .map(|t| dest_token(t, &relativize_dest(&destination_path(t, name), scope_root)))
+        .collect();
+    Ok((
+        format!("instructions::{source}::{name}"),
+        AssetEntry {
+            kind: "instructions".into(),
+            name: name.to_string(),
+            hash: hash_file(src_path)?,
+            source: source.to_string(),
+            destination: destination.join(","),
+            source_revision: source_revision.to_string(),
+            has_secrets: false,
+        },
+    ))
+}
+
+/// The lock entries a sync records for every instruction `src` selects from
+/// its fetched tree at `root`, computed without writing any destination.
+pub(crate) fn lock_entries(
+    src: &crate::model::InstructionSourceSpec,
+    root: &std::path::Path,
+    source_revision: &str,
+    targets: &[InstructionTarget],
+    scope_root: &std::path::Path,
+) -> Result<Vec<(String, AssetEntry)>> {
+    lockable(&src.source, select(src, root))?
+        .iter()
+        .map(|(name, path)| {
+            lock_entry(
+                &src.source,
+                name,
+                path,
+                source_revision,
+                targets,
+                scope_root,
+            )
+        })
+        .collect()
 }
 
 /// Desired instruction names for a source, derived without any network access.
@@ -430,9 +485,10 @@ fn apply_pending(
 ) -> Result<()> {
     let mut last_source = String::new();
     for p in pending {
-        let first_in_run = p.source != last_source;
-        last_source = p.source.clone();
-        let label = sync_label_with(&p.name, &p.source, ctx.plain, first_in_run);
+        let (source, name) = (&p.entry.source, &p.entry.name);
+        let first_in_run = *source != last_source;
+        last_source = source.clone();
+        let label = sync_label_with(name, source, ctx.plain, first_in_run);
         with_spinner_transient(ctx.animate, ctx.plain, &label, || {
             let status = if !p.is_new {
                 if ctx.dry_run {
@@ -447,32 +503,15 @@ fn apply_pending(
             };
 
             if !ctx.dry_run {
-                let mut written: Vec<String> = Vec::new();
                 for target in targets {
-                    let dest = apply_instruction(&p.src_path, target, &p.source, &p.name).map_err(
-                        |e| {
-                            err(format!(
-                                "failed to apply instruction `{}` to {}: {e}",
-                                p.name,
-                                target.path.display()
-                            ))
-                        },
-                    )?;
-                    let rel = relativize_dest(&dest, &ctx.scope_root);
-                    written.push(dest_token(target, &rel));
+                    apply_instruction(&p.src_path, target, source, name).map_err(|e| {
+                        err(format!(
+                            "failed to apply instruction `{name}` to {}: {e}",
+                            target.path.display()
+                        ))
+                    })?;
                 }
-                lock.save_tracked_asset(
-                    &p.asset_id,
-                    crate::lock::AssetEntry {
-                        kind: "instructions".into(),
-                        name: p.name.clone(),
-                        hash: p.hash.clone(),
-                        source: p.source.clone(),
-                        destination: written.join(","),
-                        source_revision: p.source_revision.clone(),
-                        has_secrets: false,
-                    },
-                );
+                lock.save_tracked_asset(&p.asset_id, p.entry.clone());
             }
 
             if status.contains("install") {
@@ -481,8 +520,8 @@ fn apply_pending(
                 summary.updated += 1;
             }
             actions.push(Action {
-                source: Some(p.source.clone()),
-                skill: Some(format!("instruction:{}", p.name)),
+                source: Some(source.clone()),
+                skill: Some(format!("instruction:{name}")),
                 status: status.into(),
                 error: None,
             });

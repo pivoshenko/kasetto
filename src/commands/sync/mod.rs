@@ -9,7 +9,11 @@ mod mcps;
 mod plugins;
 mod skills;
 
-pub(crate) use mcps::inline_mcp_lock_asset;
+pub(crate) use agents::lock_entries as agent_lock_entries;
+pub(crate) use commands::lock_entries as command_lock_entries;
+pub(crate) use instructions::lock_entries as instruction_lock_entries;
+pub(crate) use mcps::{inline_mcp_lock_asset, lock_entries as mcp_lock_entries};
+pub(crate) use plugins::lock_entries as plugin_lock_entries;
 
 use std::collections::HashSet;
 use std::fs;
@@ -100,6 +104,50 @@ pub(super) fn remove_stale<F>(
             status: status.into(),
             error: None,
         });
+    }
+}
+
+/// What one fetched source yields for an asset kind, as both a sync and
+/// `kst lock` read it.
+#[derive(Default)]
+pub(super) struct Selected {
+    /// Each asset found, by name, with its source file.
+    pub(super) found: Vec<(String, PathBuf)>,
+    /// Each asset the source could not provide: its action label and why.
+    pub(super) broken: Vec<(String, String)>,
+}
+
+impl Selected {
+    /// Count and record each asset the source could not provide as `broken`.
+    pub(super) fn report_broken(
+        &self,
+        source: &str,
+        summary: &mut Summary,
+        actions: &mut Vec<Action>,
+    ) {
+        for (label, why) in &self.broken {
+            summary.broken += 1;
+            actions.push(Action {
+                source: Some(source.to_string()),
+                skill: Some(label.clone()),
+                status: "broken".into(),
+                error: Some(why.clone()),
+            });
+        }
+    }
+}
+
+/// The assets a source yields for `kst lock`, which pins all of a source or
+/// none of it: an unusable source, or any asset it cannot provide, aborts the
+/// lock before writing, as a missing skill does.
+pub(super) fn lockable(
+    source: &str,
+    selected: std::result::Result<Selected, String>,
+) -> Result<Vec<(String, PathBuf)>> {
+    let selected = selected.map_err(|why| crate::error::err(format!("{source}: {why}")))?;
+    match selected.broken.first() {
+        Some((_, why)) => Err(crate::error::err(format!("{source}: {why}"))),
+        None => Ok(selected.found),
     }
 }
 
@@ -587,6 +635,53 @@ pub(super) fn locked_drift(
         .iter()
         .find(|name| !found.iter().any(|(f, _)| f == *name))
         .map(|name| changed(name))
+}
+
+/// [`run`] for tests, minus the runtime-state write, which would land in the
+/// real user cache dir. Returns the summary and every action. A test config
+/// keeps to project scope, where no plugin target runs `codex`.
+#[cfg(test)]
+pub(crate) fn run_for_test(config: &Path, locked: bool) -> Result<(Summary, Vec<Action>)> {
+    let (cfg, cfg_dir, _) = load_config_any(&config.to_string_lossy())?;
+    let scope = resolve_scope(None, Some(&cfg))?;
+    let destinations = resolve_destinations(&cfg_dir, &cfg, scope)?;
+    let ctx = SyncContext {
+        cfg: &cfg,
+        cfg_dir: &cfg_dir,
+        destinations: &destinations,
+        scope_root: scope_root(scope, &cfg_dir)?,
+        scope,
+        dry_run: false,
+        animate: false,
+        plain: true,
+        update: false,
+        update_only: Vec::new(),
+        update_local: false,
+        locked,
+        secrets: crate::secrets::SecretContext::empty(),
+    };
+    let mut lock = load_lock(scope, &cfg_dir)?;
+    let mut state = lock.state();
+    let mut runtime = RuntimeState::default();
+    let mut summary = Summary::default();
+    let mut actions = Vec::new();
+    skills::sync_skills(
+        &ctx,
+        &mut SyncMut {
+            state: &mut state,
+            runtime: &mut runtime,
+            summary: &mut summary,
+            actions: &mut actions,
+        },
+    )?;
+    commands::sync_commands(&ctx, &mut lock, &mut summary, &mut actions)?;
+    agents::sync_agents(&ctx, &mut lock, &mut summary, &mut actions)?;
+    instructions::sync_instructions(&ctx, &mut lock, &mut summary, &mut actions)?;
+    mcps::sync_mcps(&ctx, &mut lock, &mut summary, &mut actions)?;
+    plugins::sync_plugins(&ctx, &mut lock, &mut summary, &mut actions)?;
+    lock.apply_state(&state);
+    save_lock(&mut lock, scope, &cfg_dir)?;
+    Ok((summary, actions))
 }
 
 /// Per-row sync label. `show_source = true` appends ` <dim short-source>`

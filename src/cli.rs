@@ -413,7 +413,7 @@ pub(crate) enum Commands {
     },
     #[command(
         about = "Resolve the config and pin it into kasetto.lock",
-        long_about = "Re-resolve every source (re-resolving moving refs like `--update`) and write kasetto.lock, without installing to destinations.\n\nSkills are hashed from the source tree (identical to the hash a later sync computes at the destination), so the lock is immediately usable with `sync --locked`. Inline MCP entries are pinned fully. Source-based MCP, command, instruction, subagent, and plugin entries get refreshed revision pins; a moved pin clears the content hash, so the next sync refetches and fills it in.",
+        long_about = "Re-resolve every source (re-resolving moving refs like `--update`) and write kasetto.lock, without installing to destinations.\n\nSkill, command, instruction, subagent, MCP, and plugin entries are pinned from the source exactly as a sync records them, so the lock is immediately usable with `sync --locked`. An entry whose source left the config drops out, except a plugin's, which the next sync removes the plugin by.",
         after_help = crate::cli_examples!(
             "kst lock",
             "kst lock --check",
@@ -439,8 +439,8 @@ pub(crate) enum Commands {
             num_args = 1..,
         )]
         #[arg(
-            help = "only re-resolve sources providing these skills",
-            long_help = "Restrict the re-resolve to sources whose skill list (per the existing lock) overlaps NAME. Every other source's lock entries are carried over unchanged.\n\nOnly skill names are matched here, unlike `sync --update <name>...`, which also accepts MCP, command, instruction, subagent, and plugin names."
+            help = "only re-resolve sources providing these assets",
+            long_help = "Restrict the re-resolve to sources that provide NAME per the existing lock: a skill, command, instruction, subagent, MCP, or plugin name (an MCP file also answers to its stem). Every other source's lock entries are carried over unchanged."
         )]
         upgrade_package: Vec<String>,
         #[command(flatten)]

@@ -7,25 +7,25 @@ use std::path::PathBuf;
 
 use crate::error::{Result, err};
 use crate::fsops::{hash_file, now_unix, relativize_dest, resolve_agent_targets};
-use crate::lock::LockFile;
+use crate::lock::{AssetEntry, LockFile};
 use crate::model::{Action, AgentSourceSpec, AgentTarget, AgentsField, Scope, Summary};
 use crate::source::{discover_agents, materialize_source, resolve_agent_entry};
-use crate::subagents::{apply_agent, destination_path, dropped_fields, validate_agent};
+use crate::subagents::{
+    agent_installed, apply_agent, destination_path, dropped_fields, validate_agent,
+};
 use crate::ui::with_spinner_transient;
 
 use super::{
-    StaleEntry, SyncContext, locked_drift, plan_materialize, remove_stale as remove_stale_shared,
-    sync_label_with, update_active_for_source,
+    Selected, StaleEntry, SyncContext, lockable, locked_drift, plan_materialize,
+    remove_stale as remove_stale_shared, sync_label_with, update_active_for_source,
 };
 
 struct PendingAgent {
-    source: String,
-    name: String,
     src_path: PathBuf,
-    hash: String,
     asset_id: String,
     is_new: bool,
-    source_revision: String,
+    /// What the lock records once the agent is written.
+    entry: AssetEntry,
 }
 
 /// Install, update, and prune subagents so every agent target matches the config.
@@ -127,71 +127,25 @@ pub(super) fn sync_agents(
         // only a teardown handle
         let root = materialized.source_root.as_path();
 
-        let selected: Vec<(String, PathBuf)> = match &src.agents {
-            AgentsField::Wildcard(s) if s == "*" => match discover_agents(root) {
-                Ok(map) => {
-                    let mut found: Vec<(String, PathBuf)> = map.into_iter().collect();
-                    found.sort();
-                    found
-                }
-                Err(e) => {
-                    summary.broken += 1;
-                    actions.push(Action {
-                        source: Some(src.source.clone()),
-                        skill: Some("agent".into()),
-                        status: "broken".into(),
-                        error: Some(e.to_string()),
-                    });
-                    if let Some(d) = materialized.cleanup_dir {
-                        cleanup_dirs.push(d);
-                    }
-                    continue;
-                }
-            },
-            AgentsField::Wildcard(s) => {
+        let selected = match select(src, root) {
+            Ok(selected) => {
+                selected.report_broken(&src.source, summary, actions);
+                selected.found
+            }
+            Err(why) => {
                 summary.broken += 1;
                 actions.push(Action {
                     source: Some(src.source.clone()),
                     skill: Some("agent".into()),
                     status: "broken".into(),
-                    error: Some(format!(
-                        "invalid agents value \"{s}\": expected \"*\" or a list"
-                    )),
+                    error: Some(why),
                 });
                 if let Some(d) = materialized.cleanup_dir {
                     cleanup_dirs.push(d);
                 }
                 continue;
             }
-            AgentsField::List(entries) => {
-                let mut out = Vec::new();
-                for entry in entries {
-                    match resolve_agent_entry(root, entry) {
-                        Ok(pair) => out.push(pair),
-                        Err(e) => {
-                            summary.broken += 1;
-                            actions.push(Action {
-                                source: Some(src.source.clone()),
-                                skill: Some(format!("agent:{}", entry_name(entry))),
-                                status: "broken".into(),
-                                error: Some(e.to_string()),
-                            });
-                        }
-                    }
-                }
-                out
-            }
         };
-
-        if selected.is_empty() && matches!(&src.agents, AgentsField::Wildcard(s) if s == "*") {
-            summary.broken += 1;
-            actions.push(Action {
-                source: Some(src.source.clone()),
-                skill: Some("agent".into()),
-                status: "broken".into(),
-                error: Some("no agents found in source (expected agents/*.md)".into()),
-            });
-        }
 
         if ctx.locked
             && let Some(msg) = locked_drift(
@@ -229,10 +183,16 @@ pub(super) fn sync_agents(
             desired_ids.insert(asset_id.clone());
             let row_first = first_in_run;
             first_in_run = false;
-            let checked =
-                hash_file(&src_path).and_then(|h| validate_agent(&src_path, &name).map(|()| h));
-            let hash = match checked {
-                Ok(h) => h,
+            let checked = lock_entry(
+                &src.source,
+                &name,
+                &src_path,
+                &materialized.source_revision,
+                &targets,
+                &ctx.scope_root,
+            );
+            let entry = match checked {
+                Ok((_, entry)) => entry,
                 Err(e) => {
                     summary.broken += 1;
                     actions.push(Action {
@@ -249,7 +209,9 @@ pub(super) fn sync_agents(
             let is_unchanged = existing
                 .as_ref()
                 .map(|(h, _)| {
-                    h == &hash && targets.iter().all(|t| destination_path(t, &name).exists())
+                    // Content, not existence: `kst lock` can move the stored hash
+                    // without installing anything
+                    h == &entry.hash && targets.iter().all(|t| agent_installed(&src_path, t, &name))
                 })
                 .unwrap_or(false);
 
@@ -267,13 +229,10 @@ pub(super) fn sync_agents(
                 })?;
             } else {
                 pending.push(PendingAgent {
-                    source: src.source.clone(),
-                    name,
                     src_path,
-                    hash,
                     asset_id,
                     is_new: existing.is_none(),
-                    source_revision: materialized.source_revision.clone(),
+                    entry,
                 });
             }
         }
@@ -295,6 +254,98 @@ pub(super) fn sync_agents(
         let _ = fs::remove_dir_all(d);
     }
     Ok(warnings)
+}
+
+/// The agents `src` selects from its fetched tree at `root`, sorted by name.
+/// `Err` means the whole source is unusable.
+fn select(src: &AgentSourceSpec, root: &std::path::Path) -> std::result::Result<Selected, String> {
+    let mut selected = Selected::default();
+    match &src.agents {
+        AgentsField::Wildcard(s) if s == "*" => {
+            selected.found = discover_agents(root)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .collect();
+            selected.found.sort();
+            if selected.found.is_empty() {
+                selected.broken.push((
+                    "agent".into(),
+                    "no agents found in source (expected agents/*.md)".into(),
+                ));
+            }
+        }
+        AgentsField::Wildcard(s) => {
+            return Err(format!(
+                "invalid agents value \"{s}\": expected \"*\" or a list"
+            ));
+        }
+        AgentsField::List(entries) => {
+            for entry in entries {
+                match resolve_agent_entry(root, entry) {
+                    Ok(pair) => selected.found.push(pair),
+                    Err(e) => selected
+                        .broken
+                        .push((format!("agent:{}", entry_name(entry)), e.to_string())),
+                }
+            }
+        }
+    }
+    Ok(selected)
+}
+
+/// The lock entry a sync records once agent `name` is written to every target:
+/// the hash of its source file, which must render for every format, and each
+/// install path relative to `scope_root`.
+fn lock_entry(
+    source: &str,
+    name: &str,
+    src_path: &std::path::Path,
+    source_revision: &str,
+    targets: &[AgentTarget],
+    scope_root: &std::path::Path,
+) -> Result<(String, AssetEntry)> {
+    let hash = hash_file(src_path)?;
+    validate_agent(src_path, name)?;
+    let destination: Vec<String> = targets
+        .iter()
+        .map(|t| relativize_dest(&destination_path(t, name), scope_root))
+        .collect();
+    Ok((
+        agent_asset_id(source, name),
+        AssetEntry {
+            kind: "agent".into(),
+            name: name.to_string(),
+            hash,
+            source: source.to_string(),
+            destination: destination.join(","),
+            source_revision: source_revision.to_string(),
+            has_secrets: false,
+        },
+    ))
+}
+
+/// The lock entries a sync records for every agent `src` selects from its
+/// fetched tree at `root`, computed without writing any destination.
+pub(crate) fn lock_entries(
+    src: &AgentSourceSpec,
+    root: &std::path::Path,
+    source_revision: &str,
+    targets: &[AgentTarget],
+    scope_root: &std::path::Path,
+) -> Result<Vec<(String, AssetEntry)>> {
+    lockable(&src.source, select(src, root))?
+        .iter()
+        .map(|(name, path)| {
+            lock_entry(
+                &src.source,
+                name,
+                path,
+                source_revision,
+                targets,
+                scope_root,
+            )
+        })
+        .collect()
 }
 
 fn agent_asset_id(source: &str, name: &str) -> String {
@@ -419,9 +470,10 @@ fn apply_pending(
     let mut warnings = Vec::new();
     let mut last_source = String::new();
     for p in pending {
-        let first_in_run = p.source != last_source;
-        last_source = p.source.clone();
-        let label = sync_label_with(&p.name, &p.source, ctx.plain, first_in_run);
+        let (source, name) = (&p.entry.source, &p.entry.name);
+        let first_in_run = *source != last_source;
+        last_source = source.clone();
+        let label = sync_label_with(name, source, ctx.plain, first_in_run);
         with_spinner_transient(ctx.animate, ctx.plain, &label, || {
             let status = match (p.is_new, ctx.dry_run) {
                 (true, true) => "would_install",
@@ -430,45 +482,28 @@ fn apply_pending(
                 (false, false) => "updated",
             };
 
-            let mut written: Vec<String> = Vec::new();
             for target in targets {
-                let applied = if ctx.dry_run {
-                    dropped_fields(&p.src_path, target, &p.name).map(|d| (None, d))
+                let dropped = if ctx.dry_run {
+                    dropped_fields(&p.src_path, target, name)
                 } else {
-                    apply_agent(&p.src_path, target, &p.name).map(|(dest, d)| (Some(dest), d))
-                };
-                let (dest, dropped) = applied.map_err(|e| {
+                    apply_agent(&p.src_path, target, name).map(|(_, d)| d)
+                }
+                .map_err(|e| {
                     err(format!(
-                        "failed to apply agent `{}` to {}: {e}",
-                        p.name,
+                        "failed to apply agent `{name}` to {}: {e}",
                         target.path.display()
                     ))
                 })?;
                 if !dropped.is_empty() {
                     warnings.push(format!(
-                        "agent `{}` for {}: dropped {}",
-                        p.name,
+                        "agent `{name}` for {}: dropped {}",
                         display_target(ctx, target),
                         dropped.join(", ")
                     ));
                 }
-                if let Some(dest) = dest {
-                    written.push(relativize_dest(&dest, &ctx.scope_root));
-                }
             }
             if !ctx.dry_run {
-                lock.save_tracked_asset(
-                    &p.asset_id,
-                    crate::lock::AssetEntry {
-                        kind: "agent".into(),
-                        name: p.name.clone(),
-                        hash: p.hash.clone(),
-                        source: p.source.clone(),
-                        destination: written.join(","),
-                        source_revision: p.source_revision.clone(),
-                        has_secrets: false,
-                    },
-                );
+                lock.save_tracked_asset(&p.asset_id, p.entry.clone());
             }
 
             if p.is_new {
@@ -477,8 +512,8 @@ fn apply_pending(
                 summary.updated += 1;
             }
             actions.push(Action {
-                source: Some(p.source.clone()),
-                skill: Some(format!("agent:{}", p.name)),
+                source: Some(source.clone()),
+                skill: Some(format!("agent:{name}")),
                 status: status.into(),
                 error: None,
             });

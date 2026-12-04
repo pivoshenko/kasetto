@@ -209,7 +209,9 @@ makes the tool fetch and install a Claude marketplace plugin by itself.
 - **`plugin`**: one per enabled plugin, keyed `plugin::<source>::<name>`, with the `plugin@marketplace`
   id, every settings file it was enabled in (plus Codex's `config.toml` when Kasetto installed it
   there), and a content hash (the marketplace entry, plus the
-  plugin's tree when it lives inside the marketplace repository, as pstack does)
+  plugin's tree when it lives inside the marketplace repository, as pstack does). `kst lock` records a
+  plugin it pins before any sync with no settings file, and the sync adds each one it enables it in, so
+  a key you set first stays yours
 - **`plugin-marketplace`**: one per marketplace Kasetto declared, keyed `plugin-marketplace::<source>`,
   with the marketplace name, a hash of the `source` object it wrote, and only the settings files it
   declared it in

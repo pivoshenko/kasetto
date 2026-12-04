@@ -105,8 +105,12 @@ Kasetto uses SHA-256 hashes so it only does work when something actually changed
 
 - **Skills:** The entire skill directory is hashed. If the hash matches the lock file, the skill is
   skipped
-- **MCP packs:** The pack file is hashed. If the hash matches **and** all server names are still
-  present in the target settings, the pack is skipped
+- **Commands, subagents, and instructions:** The source file is hashed. When the source is read, it
+  is skipped only if the hash matches **and** every destination holds exactly what the source renders
+  to (for a shared file like `CLAUDE.md`, its managed block), so an installed file that differs is
+  rewritten
+- **MCP packs:** The pack file is hashed. If the hash matches **and** its server names, the ones
+  last merged, are all still present in the target settings, the pack is skipped
 - **Plugins:** Each plugin's marketplace entry is hashed, plus its directory when it lives inside the
   marketplace repository. If the hash matches **and** every settings file still enables it (and Codex
   still has it enabled and cached), the plugin is skipped
