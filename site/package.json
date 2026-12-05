@@ -1,6 +1,7 @@
 {
   "name": "kasetto",
   "private": true,
+  "author": "Volodymyr Pivoshenko <contact@pivoshenko.dev>",
   "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=26"
