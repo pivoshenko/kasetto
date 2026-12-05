@@ -12,7 +12,7 @@ one Rust crate at the root shipping two binaries (`kasetto` and its short alias 
 ## Never
 
 - never hand-edit the generated config blocks in `README.md`, the docs, or the site hero.
-  `kasetto.example.yaml` is the single source of truth; run `just generate-config-docs`
+  `kasetto.example.yaml` is the single source of truth; run `node scripts/sync-config-example.mjs`, then `just format-site`
 - never bump the version by hand. Releases are `workflow_dispatch`-only and git-cliff resolves the
   version, bumps `Cargo.toml`, tags, and publishes
 - never let a resolved secret value reach the lock, the source cache, or the stage dir. Injection
@@ -71,7 +71,8 @@ cargo test --lib commands::sync::skills        # by module path
 cargo test -- --nocapture                      # keep stdout
 ```
 
-Generation recipe, run after editing its inputs: `just generate-config-docs` (regenerates the example
+Generation script, run after editing its inputs: `node scripts/sync-config-example.mjs`, then
+`just format-site` (regenerates the example
 config in `README.md`, the docs, and the site hero from `kasetto.example.yaml`; `node
 scripts/sync-config-example.mjs --check` exits non-zero on drift).
 

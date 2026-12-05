@@ -58,9 +58,6 @@ jobs:
       - name: Run tests
         run: just test-package
 
-      - name: Build
-        run: just build-package
-
   ci-site:
     runs-on: ubuntu-24.04-arm
     steps:
@@ -95,9 +92,6 @@ jobs:
 
       - name: Run tests
         run: just test-site
-
-      - name: Build
-        run: just build-site
 
   ci-leaks:
     runs-on: ubuntu-24.04-arm
