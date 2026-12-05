@@ -99,6 +99,34 @@ jobs:
       - name: Build
         run: just build-site
 
+  ci-leaks:
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+
+      - name: Install betterleaks
+        env:
+          BETTERLEAKS_VERSION: 1.10.1
+          BETTERLEAKS_SHA256: 62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLo betterleaks.tar.gz "https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/betterleaks_${BETTERLEAKS_VERSION}_linux_arm64.tar.gz"
+          echo "${BETTERLEAKS_SHA256}  betterleaks.tar.gz" | sha256sum --check
+          tar -xzf betterleaks.tar.gz betterleaks
+          echo "$PWD" >> "$GITHUB_PATH"
+
+      - name: Run betterleaks
+        run: just audit-leaks
+
   ci-workflows:
     runs-on: ubuntu-24.04-arm
     permissions:
