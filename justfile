@@ -1,13 +1,16 @@
 default:
     @just --list
 
-audit: audit-package audit-site audit-workflows
+audit: audit-package audit-site audit-leaks audit-workflows
 
 audit-package:
     cargo deny check
 
 audit-site:
     cd site && pnpm audit
+
+audit-leaks:
+    betterleaks git . --no-banner --redact
 
 audit-workflows:
     zizmor .
