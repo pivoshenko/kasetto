@@ -2,7 +2,7 @@
   <a href="https://kasetto.dev/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/pivoshenko/kasetto/main/assets/preview_social_dark.svg" />
-      <img alt="Kasetto - a declarative AI agent environment manager, written in Rust" src="https://raw.githubusercontent.com/pivoshenko/kasetto/main/assets/preview_social_light.svg" width="800" />
+      <img alt="Kasetto - a declarative AI agent environment manager, written in Rust" src="https://raw.githubusercontent.com/pivoshenko/kasetto/main/assets/preview_social_light.svg" width="640" />
     </picture>
   </a>
 </p>
