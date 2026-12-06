@@ -12,11 +12,11 @@
     dim dot  #6e6759 -> #8a8378    JP    #d4b070 -> #8a6a1e
 
   This variant is README-only; the share card raster comes from the dark file,
-  which is also where the 1280×558 canvas and its margins are documented.
+  which is also where the 1280×512 canvas and its margins are documented.
 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 558" width="1280" height="558" font-family="'JetBrainsMono Nerd Font Mono','JetBrainsMono NFM','Iosevka Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 512" width="1280" height="512" font-family="'JetBrainsMono Nerd Font Mono','JetBrainsMono NFM','Iosevka Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace">
   <!-- outline border -->
-  <rect x="40" y="40" width="1200" height="478" fill="none" stroke="#7d54bd" stroke-width="4"/>
+  <rect x="40" y="40" width="1200" height="432" fill="none" stroke="#7d54bd" stroke-width="4"/>
 
   <!--
     ASCII wordmark - left-anchored. Block width at font-size 30 in JetBrains Mono
@@ -30,8 +30,8 @@
     gaps, and dropping the mask attribute restores the solid wordmark.
   -->
   <defs>
-    <mask id="wordmark-tiles" maskUnits="userSpaceOnUse" x="0" y="0" width="1280" height="558">
-      <rect width="1280" height="558" fill="#fff"/>
+    <mask id="wordmark-tiles" maskUnits="userSpaceOnUse" x="0" y="0" width="1280" height="512">
+      <rect width="1280" height="512" fill="#fff"/>
       <g stroke="#000" stroke-width="3">
         <line x1="118" y1="116.5" x2="1190" y2="116.5"/>
         <line x1="118" y1="150.5" x2="1190" y2="150.5"/>
@@ -59,21 +59,17 @@
     </text>
   </g>
 
-  <!-- tagline -->
-  <text x="640" y="351" text-anchor="middle" fill="#2e2e2c" font-size="26" letter-spacing="0.01em" xml:space="preserve">
-    <tspan fill="#6e6759">A declarative </tspan><tspan fill="#2e2e2c">AI agent environment manager</tspan><tspan fill="#6e6759">, written in </tspan><tspan fill="#96660c">Rust</tspan><tspan fill="#6e6759">.</tspan>
-  </text>
 
   <!-- prompt + command -->
-  <text x="640" y="397" text-anchor="middle" font-size="24" xml:space="preserve">
+  <text x="640" y="351" text-anchor="middle" font-size="24" xml:space="preserve">
     <tspan fill="#96660c">❯</tspan><tspan fill="#2e2e2c"> kst </tspan><tspan fill="#96660c">sync</tspan>
   </text>
 
   <!-- chip strip totals -->
-  <text x="640" y="437" text-anchor="middle" font-size="20" xml:space="preserve">
+  <text x="640" y="391" text-anchor="middle" font-size="20" xml:space="preserve">
     <tspan fill="#96660c">●</tspan><tspan fill="#2e2e2c"> 4 </tspan><tspan fill="#96660c">updated</tspan><tspan fill="#6e6759">    </tspan><tspan fill="#377a2d">●</tspan><tspan fill="#2e2e2c"> 2 </tspan><tspan fill="#377a2d">added</tspan><tspan fill="#6e6759">    </tspan><tspan fill="#b04129">●</tspan><tspan fill="#2e2e2c"> 1 </tspan><tspan fill="#b04129">removed</tspan><tspan fill="#6e6759">    </tspan><tspan fill="#8a8378">●</tspan><tspan fill="#2e2e2c"> 11 </tspan><tspan fill="#6e6759">unchanged</tspan>
   </text>
 
   <!-- Japanese subtitle, popil yellow darkened for white -->
-  <text x="640" y="475" text-anchor="middle" fill="#8a6a1e" font-size="14" letter-spacing="0.4em" font-family="'Noto Sans Mono CJK JP','Noto Sans JP','Yu Gothic',sans-serif">スキル・パッケージ・マネージャー</text>
+  <text x="640" y="429" text-anchor="middle" fill="#8a6a1e" font-size="14" letter-spacing="0.4em" font-family="'Noto Sans Mono CJK JP','Noto Sans JP','Yu Gothic',sans-serif">スキル・パッケージ・マネージャー</text>
 </svg>
