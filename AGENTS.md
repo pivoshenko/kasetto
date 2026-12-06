@@ -11,48 +11,48 @@ one Rust crate at the root shipping two binaries (`kasetto` and its short alias 
 
 ## Never
 
-- never hand-edit the generated config blocks in `README.md`, the docs, or the site hero.
+- Never hand-edit the generated config blocks in `README.md`, the docs, or the site hero.
   `kasetto.example.yaml` is the single source of truth; run `node scripts/sync-config-example.mjs`, then `just format-site`
-- never bump the version by hand. Releases are `workflow_dispatch`-only and git-cliff resolves the
+- Never bump the version by hand. Releases are `workflow_dispatch`-only and git-cliff resolves the
   version, bumps `Cargo.toml`, tags, and publishes
-- never let a resolved secret value reach the lock, the source cache, or the stage dir. Injection
+- Never let a resolved secret value reach the lock, the source cache, or the stage dir. Injection
   happens on the in-memory config and is written **only** to the agent destination; the lock hashes
   the placeholder source
-- never change the lock schema without bumping `LOCK_VERSION` in `model/types.rs`
-- never put machine- or run-specific data in `kasetto.lock`. It is committed and portable, so install
+- Never change the lock schema without bumping `LOCK_VERSION` in `model/types.rs`
+- Never put machine- or run-specific data in `kasetto.lock`. It is committed and portable, so install
   paths are stored **relative to the scope root**
-- never read `destination:` outside the skills path. It redirects skills only; commands, subagents,
+- Never read `destination:` outside the skills path. It redirects skills only; commands, subagents,
   instructions, MCPs, and plugins go through `resolve_command_targets`, `resolve_agent_targets`,
   `resolve_instruction_targets`, `resolve_mcp_settings_targets`, and `resolve_plugin_targets`, which
   always use the agent presets
-- never write a resolved commit SHA into a plugin marketplace's `ref`, and never overwrite an
+- Never write a resolved commit SHA into a plugin marketplace's `ref`, and never overwrite an
   `extraKnownMarketplaces` entry Kasetto did not write. `plugins/mod.rs` passes the config's tag or
   branch through, because Claude Code before 2.1.324 hands `ref` to `git clone --branch` and drops the
   plugin silently on a SHA; a same-named entry with another source is reported broken, never replaced
-- never make `fsops/config_edit.rs` round-trip serde. It edits `kasetto.yaml` at the raw-line level
+- Never make `fsops/config_edit.rs` round-trip serde. It edits `kasetto.yaml` at the raw-line level
   because `add`/`remove` must preserve the user's comments and key order byte-for-byte. Keep it that way
-- never store a raw IP or a stable per-machine id in the site counters. `site/lib/stats.ts` hashes IP +
+- Never store a raw IP or a stable per-machine id in the site counters. `site/lib/stats.ts` hashes IP +
   user agent with the counted period inside the digest, so it rotates with that period. A distinct
   count needs a digest stable across the period it reports: unioning daily HyperLogLogs over a week
   counts one machine seven times, which is why the weekly figure has its own week-stamped key
-- never echo an installed MCP definition in an audit verdict. `audit/mcp.rs` reads it back from the agent
+- Never echo an installed MCP definition in an audit verdict. `audit/mcp.rs` reads it back from the agent
   config with secrets already resolved, so a summary names the rule and at most a host or package name,
   never an env value, header, URL path or query, or shell script
-- never cache a mutable ref. `fsops/cache.rs` caches extracted trees **only** for immutable refs (explicit
+- Never cache a mutable ref. `fsops/cache.rs` caches extracted trees **only** for immutable refs (explicit
   tag or SHA); a branch or default ref can change upstream without the URL changing. Its `.complete`
   marker is written last and kept beside `tree/`, never inside it, so it cannot leak into hashed content
 
 ## Silent failure modes
 
-- a new `site/content/docs/*.mdx` file is invisible in the site nav unless it is also added to the
+- A new `site/content/docs/*.mdx` file is invisible in the site nav unless it is also added to the
   ordered `pages` array in `site/content/docs/meta.json`
-- a site color lives twice: as a CSS token in `site/app/styles/tokens.css` and as raw hex in
+- A site color lives twice: as a CSS token in `site/app/styles/tokens.css` and as raw hex in
   `site/lib/palette.ts`, which the next/og icon, Apple icon, and OG image renderers read because they
   cannot resolve CSS variables. Change one without the other and the favicons drift from the page
-- the brand mark has one source, `site/lib/mark.ts`; the nav, favicons, and OG card render from it at
+- The brand mark has one source, `site/lib/mark.ts`; the nav, favicons, and OG card render from it at
   runtime. `assets/*.svg`, `public/logo.svg`, and `public/favicon.svg` are hand-made exports, not built
   from it, and still carry the previous mark: change the mark and they stay stale until regenerated
-- a `Callout` import in an MDX file shadows the site component mapped in `mdx-components.tsx`, so the
+- A `Callout` import in an MDX file shadows the site component mapped in `mdx-components.tsx`, so the
   docs render fumadocs' unstyled callout instead
 
 ## Commands
@@ -78,7 +78,7 @@ scripts/sync-config-example.mjs --check` exits non-zero on drift).
 
 ## Conventions
 
-- every module starts with a `//!` doc comment beginning "Module that contains ..." or, for a
+- Every module starts with a `//!` doc comment beginning "Module that contains ..." or, for a
   directory module, "Package that contains ..."
 - Edition 2024 on the 1.96.0 toolchain pinned in `rust-toolchain.toml`. The lint policy lives in
   `Cargo.toml` `[lints]`: `clippy::all` is denied, `unwrap_used` / `expect_used` / `panic` are denied
@@ -91,7 +91,7 @@ scripts/sync-config-example.mjs --check` exits non-zero on drift).
   directory. `fsops::temp_dir` is the shared helper for filesystem tests, and `fsops::set_test_env` /
   `remove_test_env` the only way a test changes an environment variable. The site's Vitest tests sit
   next to their module as `*.test.ts(x)`
-- the crate is a single private module tree: everything is `pub(crate)` / `pub(super)`, and `lib.rs`
+- The crate is a single private module tree: everything is `pub(crate)` / `pub(super)`, and `lib.rs`
   exports only `run` and `Result`
 - `run()` returns `ExitCode`, not `Result`, so a failure prints the CLI's own `error:` line instead of
   Rust's `Debug` rendering
@@ -100,11 +100,11 @@ scripts/sync-config-example.mjs --check` exits non-zero on drift).
 - `colors.rs` is the only file holding hex values; it defines the semantic roles and call sites use those
   names. There is deliberately no "foreground" constant - body text inherits from the terminal. Color is
   gated on `color_stdout_enabled()`; `NO_COLOR` and piping drop it
-- the site's colors live only in `site/app/styles/tokens.css` (the DOM) and `site/lib/palette.ts` (the
+- The site's colors live only in `site/app/styles/tokens.css` (the DOM) and `site/lib/palette.ts` (the
   next/og renderers, which cannot read CSS variables). Every other stylesheet and component reads a token
   and derives shades with `color-mix`, never a hex, `rgb()`, or a fallback literal
-- commits and branches follow `CONTRIBUTING.md`: Conventional Commits with a module/command scope
-- behavioral changes come with tests; interface changes update `site/content/docs/` alongside the code
+- Commits and branches follow `CONTRIBUTING.md`: Conventional Commits with a module/command scope
+- Behavioral changes come with tests; interface changes update `site/content/docs/` alongside the code
 
 ## Cross-Cutting Changes
 

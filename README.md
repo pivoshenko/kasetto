@@ -29,11 +29,11 @@ Name comes from the Japanese word **カセット** (*kasetto*) - cassette. Think
 
 There are good tools in this space already. [Vercel Skills](https://github.com/vercel-labs/skills) installs skills from a curated catalog, and [Claude Plugins](https://claude.com/plugins) offer runtime integrations. Both work well for one-off installs, but neither gives you a declarative, version-controlled config. See [Kasetto vs the alternatives](https://kasetto.dev/docs/vs-alternatives) for the full comparison.
 
-Kasetto is a **community-first** project that solves a different problem: **declarative, reproducible AI environment management across projects, machines, and agents.**
+Kasetto is a **community-first** project for a different problem: **declarative, reproducible AI environment management across projects, machines, and agents.**
 
 - **Declarative**: skills, commands, subagents, MCPs, instructions, plugins, and agents in one YAML file. Apply globally or scope to a project; configs compose with `extends`, so org, team, and project stay in sync
-- **Enterprise & private repositories**: pull from GitHub, GitLab, Bitbucket, Codeberg, Gitea, and self-hosted instances, public or private. Onboard a new engineer with one command; everyone gets the same environment, zero drift
-- **Agent-agnostic**: use Claude Code, Cursor, Codex, Windsurf, Copilot, Gemini CLI, or [any supported agent](#supported-agents), and switch without rebuilding your setup. The environment belongs to you and your team, not to one editor
+- **Enterprise & private repositories**: pull from GitHub, GitLab, Bitbucket, Codeberg, Gitea, and self-hosted instances, public or private. Onboard a new engineer with one command, and everyone gets the same environment
+- **Agent-agnostic**: use Claude Code, Cursor, Codex, Windsurf, Copilot, Gemini CLI, or [any supported agent](#supported-agents), and switch without rebuilding your setup
 - **Skills, Commands, Subagents, MCPs & Instructions**: five asset kinds from one source, instruction files and subagents included (`CLAUDE.md`, `.cursor/rules`, `AGENTS.md`, `.claude/agents`, ...). Everything is transformed into each agent's native format, and auto-merged. Distribute instructions, tools, and prompts by sharing a repository link
 - **Plugins**: enable plugins from any Claude Code plugin marketplace in Claude Code, Copilot CLI, and Codex. Kasetto copies no plugin files: it declares the marketplace and enables the plugin in the tool's settings (for Codex, it runs the `codex plugin` CLI), the tool installs it itself, and the lock records exactly what Kasetto wrote
 - **Secrets management**: put `${kst_...}` placeholders in your configs instead of real tokens. At sync time Kasetto pulls the value from your environment, a credentials file, or a secret manager you already use (1Password, Vault, AWS, GCP, Azure, KeePassXC, pass, macOS Keychain) and injects it into the agent's settings only
@@ -117,7 +117,7 @@ source: https://github.com/pivoshenko/pivoshenko.ai/blob/main/kasetto.yaml
 
 After that, `kst sync` resolves the URL automatically. No `--config` flag needed.
 
-That's it. Kasetto pulls the skills, installs them into the right agent directory, and records exactly what it installed in `kasetto.lock`. Commit `kasetto.yaml` and `kasetto.lock` together (like `Cargo.lock` or `package-lock.json`) and every teammate gets identical versions. A plain `kst sync` honors the lock without re-resolving moving refs; `kst sync --update` rolls versions forward; `kst sync --locked` enforces the lock in CI.
+Kasetto pulls the skills, installs them into the right agent directory, and records exactly what it installed in `kasetto.lock`. Commit `kasetto.yaml` and `kasetto.lock` together (like `Cargo.lock` or `package-lock.json`) and every teammate gets identical versions. A plain `kst sync` honors the lock without re-resolving moving refs; `kst sync --update` rolls versions forward; `kst sync --locked` enforces the lock in CI.
 
 See [pivoshenko/pivoshenko.ai](https://github.com/pivoshenko/pivoshenko.ai) for a community example pulling skills from multiple packs for Claude Code and OpenCode.
 
