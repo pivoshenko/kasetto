@@ -10,10 +10,12 @@ use crate::fsops::{
     dirs_home, dirs_kasetto_config, hash_file, now_unix, resolve_mcp_settings_targets,
 };
 use crate::lock::{AssetEntry, LockFile};
-use crate::mcps::{merge_mcp_config, remove_mcp_server, servers_present_in_settings};
+use crate::mcps::{
+    merge_grok_config, merge_mcp_config, remove_mcp_server, servers_present_in_settings,
+};
 use crate::model::{
-    Action, INLINE_SOURCE, InlineMcpSpec, McpSettingsTarget, McpSpec, McpsField, Scope, Summary,
-    all_mcp_project_targets, all_mcp_settings_targets,
+    Action, INLINE_SOURCE, InlineMcpSpec, McpSettingsFormat, McpSettingsTarget, McpSpec, McpsField,
+    Scope, Summary, all_mcp_project_targets, all_mcp_settings_targets, grok_mcp_target,
 };
 use crate::source::{discover_mcps, materialize_source, resolve_mcp_entry};
 use crate::ui::with_spinner_transient;
@@ -105,6 +107,7 @@ pub(super) fn sync_mcps(
     let mcp_settings_list = resolve_mcp_settings_targets(ctx.cfg, ctx.scope, ctx.cfg_dir)?;
     if mcp_settings_list.is_empty() {
         prune_without_targets(ctx, lock, summary, actions);
+        prune_grok(ctx, lock, &HashSet::new(), summary, actions);
         return Ok(false);
     }
 
@@ -281,9 +284,51 @@ pub(super) fn sync_mcps(
         &run.pending,
         &still_declared,
     )?;
+    if run.summary.failed == 0 && run.summary.broken == 0 {
+        let desired = if mcp_settings_list
+            .iter()
+            .any(|t| t.format == McpSettingsFormat::GrokToml)
+        {
+            still_declared
+        } else {
+            HashSet::new()
+        };
+        prune_grok(ctx, lock, &desired, run.summary, run.actions);
+    }
     cleanup_staged(&run.cleanup_dirs);
 
     Ok(run.secrets_need_update)
+}
+
+fn prune_grok(
+    ctx: &SyncContext<'_>,
+    lock: &mut LockFile,
+    desired: &HashSet<String>,
+    summary: &mut Summary,
+    actions: &mut Vec<Action>,
+) {
+    if ctx.dry_run {
+        return;
+    }
+    let target = grok_mcp_target(&ctx.scope_root);
+    lock.grok_mcp_servers.retain(|name| {
+        if desired.contains(name) {
+            return true;
+        }
+        match remove_mcp_server(name, &target) {
+            Ok(()) => false,
+            Err(e) => {
+                summary.failed += 1;
+                actions.push(Action {
+                    source: None,
+                    skill: Some(format!("mcp:{name}")),
+                    status: "source_error".into(),
+                    error: Some(e.to_string()),
+                });
+                true
+            }
+        }
+    });
 }
 
 /// Scrub previously locked MCPs when no configured agent has a native MCP target.
@@ -828,7 +873,7 @@ fn apply_pending(
                     .collect()
             })
             .unwrap_or_default();
-        with_spinner_transient(ctx.animate, ctx.plain, &label, || {
+        let result: Result<()> = with_spinner_transient(ctx.animate, ctx.plain, &label, || {
             let status = if !p.is_new {
                 if ctx.dry_run {
                     "would_update"
@@ -843,7 +888,16 @@ fn apply_pending(
 
             if !ctx.dry_run {
                 for target in mcp_settings_list {
-                    merge_mcp_config(&p.servers, target, p.overwrite)?;
+                    if target.format == McpSettingsFormat::GrokToml {
+                        merge_grok_config(
+                            &p.servers,
+                            &target.path,
+                            p.overwrite,
+                            &mut lock.grok_mcp_servers,
+                        )?;
+                    } else {
+                        merge_mcp_config(&p.servers, target, p.overwrite)?;
+                    }
                     // A resolved plaintext secret now lives in this file; warn if
                     // it is group/world-readable (symmetric to credentials.yaml)
                     if p.has_secrets {
@@ -852,7 +906,9 @@ fn apply_pending(
                 }
                 for name in &departed {
                     for target in mcp_settings_list {
-                        let _ = remove_mcp_server(name, target);
+                        if target.format != McpSettingsFormat::GrokToml {
+                            let _ = remove_mcp_server(name, target);
+                        }
                     }
                 }
                 lock.save_tracked_asset(&p.asset_id, p.lock_entry());
@@ -884,7 +940,23 @@ fn apply_pending(
                 });
             }
             Ok(())
-        })?;
+        });
+        if let Err(error) = result {
+            // Let sync save ownership for earlier Grok writes in this run.
+            if !mcp_settings_list
+                .iter()
+                .any(|target| target.format == McpSettingsFormat::GrokToml)
+            {
+                return Err(error);
+            }
+            summary.failed += 1;
+            actions.push(Action {
+                source: Some(p.source.clone()),
+                skill: Some(format!("mcp:{}", p.file_name)),
+                status: "source_error".into(),
+                error: Some(error.to_string()),
+            });
+        }
     }
     Ok(())
 }
@@ -932,7 +1004,10 @@ fn remove_stale(
         candidates,
         |id| {
             if let Some(servers_csv) = servers_by_id.get(id) {
-                for target in mcp_settings_list {
+                for target in mcp_settings_list
+                    .iter()
+                    .filter(|t| t.format != McpSettingsFormat::GrokToml)
+                {
                     for server_name in servers_csv.split(',').filter(|s| !s.is_empty()) {
                         let _ = remove_mcp_server(server_name, target);
                     }
@@ -1000,6 +1075,33 @@ mod tests {
         let mut summary = Summary::default();
         sync_mcps(ctx, lock, &mut summary, &mut Vec::new()).unwrap();
         summary
+    }
+
+    #[test]
+    fn merge_failure_keeps_ownership_of_an_earlier_grok_write() {
+        let project = temp_dir("kasetto-grok-merge-failure");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join(".mcp.json"), "{").unwrap();
+        let mut cfg = inline_cfg();
+
+        let mut lock = LockFile::default();
+        let mut summary = Summary::default();
+        let mut actions = Vec::new();
+        assert!(
+            sync_mcps(
+                &project_ctx(&cfg, &project),
+                &mut lock,
+                &mut summary,
+                &mut actions,
+            )
+            .is_err()
+        );
+
+        cfg.agent = Some(AgentField::Many(vec![Agent::Grok, Agent::ClaudeCode]));
+        assert_eq!(run_sync(&project_ctx(&cfg, &project), &mut lock).failed, 1);
+        assert!(lock.grok_mcp_servers.contains("gitea"));
+        assert!(crate::mcps::read_server_definition("gitea", &grok_mcp_target(&project)).is_some());
+        fs::remove_dir_all(project).unwrap();
     }
 
     #[test]

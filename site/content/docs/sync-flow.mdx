@@ -194,7 +194,7 @@ flowchart TD
     B -->|McpServers JSON| C[write under mcpServers key\nClaude Code, Cursor, Roo,\nCline, Gemini CLI, Goose,\nWindsurf, Amp and others]
     B -->|VsCodeServers JSON| D[write under servers key\nadd type: stdio if missing\nGitHub Copilot / VS Code]
     B -->|OpenCode JSON| E[convert to type:local or type:remote\nwrite under mcp key\nOpenCode]
-    B -->|CodexToml TOML| F[write mcp_servers.name table\nCodex]
+    B -->|MCP TOML| F[write mcp_servers.name table\nCodex and Grok Build]
 
     C --> G{server name already\nin target file?}
     D --> G

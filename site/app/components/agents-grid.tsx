@@ -13,6 +13,7 @@ export const AGENTS = [
   { name: "Gemini CLI", value: "gemini-cli" },
   { name: "GitHub Copilot", value: "github-copilot" },
   { name: "Goose", value: "goose" },
+  { name: "Grok Build", value: "grok" },
   { name: "Junie", value: "junie" },
   { name: "Kiro CLI", value: "kiro-cli" },
   { name: "OpenClaw", value: "openclaw" },

@@ -12,7 +12,7 @@ pub(crate) use agent::{
     all_agent_project_targets, all_command_global_targets, all_command_project_targets,
     all_instruction_global_targets, all_instruction_project_targets, all_mcp_project_targets,
     all_mcp_settings_targets, all_skill_global_targets, all_skill_project_targets,
-    command_global_targets, command_project_targets, instruction_global_targets,
+    command_global_targets, command_project_targets, grok_mcp_target, instruction_global_targets,
     instruction_project_targets, mcp_settings_project_targets, mcp_settings_targets,
     skill_global_targets, skill_project_targets,
 };
@@ -41,6 +41,8 @@ pub(crate) enum McpSettingsFormat {
     OpenCode,
     /// OpenAI Codex `~/.codex/config.toml` (`[mcp_servers.name]` tables).
     CodexToml,
+    /// Grok Build config TOML, with native transport and header fields.
+    GrokToml,
     /// ZCode config JSON: `{ "mcp": { "servers": { ... } } }` (nested under `mcp.servers`).
     ZCode,
 }
@@ -104,6 +106,8 @@ pub(crate) enum AgentFormat {
     Cline,
     /// Goose `<name>.md`: `name`, `description` (Goose reads nothing else).
     Goose,
+    /// Grok Build Markdown agent definition.
+    Grok,
     /// JetBrains Junie `<name>.md`: `name`, `description`, `model`, `maxTurns`, `skills`,
     /// and `tools` / `disallowedTools` (the Claude tool names Junie shares).
     Junie,
@@ -136,6 +140,8 @@ pub(crate) enum PluginTarget {
     /// Codex's `$CODEX_HOME/config.toml`. Codex has no settings key that makes it
     /// install a plugin, so Kasetto runs `codex plugin` and reads this file back.
     Codex { config: PathBuf },
+    /// User profile whose plugins are managed through the Grok CLI.
+    Grok { home: PathBuf },
 }
 
 impl PluginTarget {
@@ -144,6 +150,7 @@ impl PluginTarget {
         match self {
             PluginTarget::Settings { path } => path,
             PluginTarget::Codex { config } => config,
+            PluginTarget::Grok { home } => home,
         }
     }
 

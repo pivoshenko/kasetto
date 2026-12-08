@@ -10,6 +10,7 @@
 //! uninstalls the plugin itself.
 
 pub(crate) mod codex;
+pub(crate) mod grok;
 
 use std::fs;
 use std::path::{Component, Path};
@@ -67,8 +68,21 @@ pub(crate) fn plugin_id(plugin: &str, marketplace: &str) -> String {
 /// Read `<root>/.claude-plugin/marketplace.json`. The marketplace name comes from
 /// the file, never the URL: `cursor/plugins` is named `cursor-plugins`.
 pub(crate) fn read_marketplace(root: &Path) -> Result<Marketplace> {
-    let path = root.join(".claude-plugin/marketplace.json");
-    let text = fs::read_to_string(&path).map_err(|_| {
+    read_catalog(&root.join(".claude-plugin/marketplace.json"))
+}
+
+pub(crate) fn read_grok_marketplace(root: &Path) -> Result<Marketplace> {
+    for file in [".grok-plugin/marketplace.json", ".grok-plugin/plugin.json"] {
+        let path = root.join(file);
+        if path.exists() {
+            return read_catalog(&path);
+        }
+    }
+    read_marketplace(root)
+}
+
+fn read_catalog(path: &Path) -> Result<Marketplace> {
+    let text = fs::read_to_string(path).map_err(|_| {
         err(format!(
             "no .claude-plugin/marketplace.json in source (looked at {})",
             path.display()
@@ -98,6 +112,12 @@ pub(crate) fn read_marketplace(root: &Path) -> Result<Marketplace> {
         let relative_dir = entry
             .get("source")
             .and_then(Value::as_str)
+            .or_else(|| {
+                let source = entry.get("source")?;
+                (source.get("type")?.as_str()? == "local")
+                    .then(|| source.get("path")?.as_str())
+                    .flatten()
+            })
             .and_then(|s| s.strip_prefix("./"))
             .map(|s| s.trim_end_matches('/').to_string());
         plugins.push(MarketplacePlugin {
@@ -285,6 +305,9 @@ pub(crate) fn remove_locked(
             .map(|_| ())
             .map_err(failed),
         PluginTarget::Settings { .. } => remove_plugin(path, name).map_err(failed),
+        PluginTarget::Grok { .. } => Err(RunError::Failed(
+            "Grok removal requires its ownership record".into(),
+        )),
     }
 }
 

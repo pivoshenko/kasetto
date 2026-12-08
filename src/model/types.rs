@@ -8,8 +8,9 @@ use crate::audit::{AssetKind, RiskLevel};
 
 /// Schema version of `kasetto.lock`. Bumped to 2 for the portable format
 /// (relative `destination` paths, no machine-/run-specific fields), then to 3
-/// when the `instructions` asset kind joined skills/commands/MCPs.
-pub(crate) const LOCK_VERSION: u8 = 3;
+/// when the `instructions` asset kind joined skills/commands/MCPs, and to 4
+/// for Grok MCP ownership.
+pub(crate) const LOCK_VERSION: u8 = 4;
 
 #[derive(Debug, Serialize, Deserialize, Default, Clone)]
 pub(crate) struct SkillEntry {

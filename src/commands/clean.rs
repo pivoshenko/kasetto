@@ -12,7 +12,8 @@ use crate::fsops::{dirs_home, dirs_kasetto_config, resolve_dest, scope_root};
 use crate::lock::{AssetEntry, load_lock, save_lock};
 use crate::mcps::remove_mcp_server;
 use crate::model::{
-    Scope, State, all_mcp_project_targets, all_mcp_settings_targets, resolve_scope,
+    McpSettingsFormat, Scope, State, all_mcp_project_targets, all_mcp_settings_targets,
+    grok_mcp_target, resolve_scope,
 };
 use crate::profile::list_color_enabled;
 use crate::state::clear_runtime_state;
@@ -117,7 +118,22 @@ pub(crate) fn run(
             scope,
             &project_root,
         )?;
+        let grok = grok_mcp_target(&scope_root(scope, &project_root)?);
+        let mut grok_servers = std::mem::take(&mut lock.grok_mcp_servers);
+        grok_servers.retain(|name| match remove_mcp_server(name, &grok) {
+            Ok(()) => false,
+            Err(e) => {
+                if !as_json {
+                    crate::ui::eprint_warn(
+                        &format!("kept Grok MCP {name} in the lock: {e}"),
+                        plain,
+                    );
+                }
+                true
+            }
+        });
         lock.clear_all();
+        lock.grok_mcp_servers = grok_servers;
         // A plugin whose settings file could not be edited keeps its lock entry,
         // the only record that Kasetto wrote the key, so a later clean can retry
         for (id, reason) in &kept {
@@ -133,6 +149,12 @@ pub(crate) fn run(
         // Cached audit verdicts describe assets that no longer exist here;
         // a later sync starts from fresh lookups
         clear_audit_cache()?;
+
+        // Grok has its own ownership records, so a failed uninstall can be
+        // retried after the other agents' removals have been saved.
+        if scope == Scope::Global {
+            crate::plugins::grok::clean()?;
+        }
     }
 
     let output = CleanOutput {
@@ -255,7 +277,7 @@ fn apply_removals(
     for (_id, servers_csv) in mcp_assets {
         for server_name in servers_csv.split(',').filter(|s| !s.is_empty()) {
             for target in &mcp_targets {
-                if target.path.exists() {
+                if target.format != McpSettingsFormat::GrokToml && target.path.exists() {
                     let _ = remove_mcp_server(server_name, target);
                 }
             }
@@ -516,6 +538,29 @@ fn format_elapsed(d: Duration) -> String {
 mod tests {
     use super::*;
     use crate::fsops::temp_dir;
+
+    #[test]
+    fn legacy_mcp_lock_does_not_remove_a_same_named_grok_server() {
+        let root = temp_dir("kasetto-clean-grok");
+        let target = grok_mcp_target(&root);
+        fs::create_dir_all(root.join(".grok")).unwrap();
+        let config = "[mcp_servers.shared]\ncommand = 'manual'\n";
+        fs::write(&target.path, config).unwrap();
+
+        apply_removals(
+            &State::default(),
+            &[("mcp::pack::shared", "shared")],
+            &[],
+            &[],
+            &[],
+            &[],
+            Scope::Project,
+            &root,
+        )
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(&target.path).unwrap(), config);
+    }
 
     #[test]
     fn apply_removals_deletes_only_recorded_agent_files() {

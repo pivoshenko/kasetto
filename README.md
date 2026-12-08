@@ -281,6 +281,7 @@ Set the `agent` field and Kasetto figures out where to put things.
 | Gemini CLI     | `gemini-cli`     | `~/.gemini/skills/`             |
 | GitHub Copilot | `github-copilot` | `~/.copilot/skills/`            |
 | Goose          | `goose`          | `~/.config/goose/skills/`       |
+| Grok Build     | `grok`           | `~/.grok/skills/`               |
 | Junie          | `junie`          | `~/.junie/skills/`              |
 | Kiro CLI       | `kiro-cli`       | `~/.kiro/skills/`               |
 | OpenClaw       | `openclaw`       | `~/.openclaw/skills/`           |

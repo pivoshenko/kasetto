@@ -528,6 +528,7 @@ fn tools_without_plugins(agents: &[crate::model::Agent], scope: Scope) -> Vec<St
 fn find_plugin_drift(lock: &LockFile, root: &Path) -> Vec<PluginDrift> {
     let enabled = |path: PathBuf, id: &str| match PluginTarget::from_path(path) {
         PluginTarget::Settings { path } => plugin_enabled(&path, id),
+        PluginTarget::Grok { .. } => false,
         PluginTarget::Codex { config } => {
             codex::plugin_state(&config, id).ok() == Some(codex::PluginState::Enabled)
                 && codex::plugin_cached(&config, id)
