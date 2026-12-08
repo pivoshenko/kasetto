@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [3.15.0] - 2026-12-07
+## [3.15.0] - 2026-12-08
 
 ### Build
 
@@ -45,6 +45,10 @@ All notable changes to this project will be documented in this file.
 ### Testing
 
 - **remove**: Cover an add then remove round trip with no sync
+
+### Release
+
+- V3.15.0
 
 ## [3.14.0] - 2026-12-03
 
