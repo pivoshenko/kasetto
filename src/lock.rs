@@ -1,7 +1,7 @@
 //! Module that contains the `kasetto.lock` file model and its load / save helpers.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -47,6 +47,9 @@ pub(crate) struct LockFile {
     pub skills: BTreeMap<String, SkillEntry>,
     #[serde(default)]
     pub assets: BTreeMap<String, AssetEntry>,
+    /// Server keys Kasetto wrote to this scope's Grok config.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub grok_mcp_servers: BTreeSet<String>,
 }
 
 fn default_version() -> u8 {
@@ -59,6 +62,7 @@ impl Default for LockFile {
             version: LOCK_VERSION,
             skills: BTreeMap::new(),
             assets: BTreeMap::new(),
+            grok_mcp_servers: BTreeSet::new(),
         }
     }
 }
@@ -104,6 +108,7 @@ impl LockFile {
     pub(crate) fn clear_all(&mut self) {
         self.skills.clear();
         self.assets.clear();
+        self.grok_mcp_servers.clear();
     }
 
     pub(crate) fn list_installed_commands(&self) -> Vec<String> {
@@ -224,7 +229,7 @@ mod tests {
         save_lock(&mut lock, Scope::Project, &dir).unwrap();
 
         let loaded = load_lock(Scope::Project, &dir).unwrap();
-        assert_eq!(loaded.version, 3);
+        assert_eq!(loaded.version, 4);
         assert!(loaded.skills.is_empty());
         assert!(loaded.assets.is_empty());
 
@@ -307,7 +312,7 @@ assets: {}\n";
 
         save_lock(&mut loaded, Scope::Project, &dir).unwrap();
         let resaved = fs::read_to_string(dir.join(LOCK_FILENAME)).unwrap();
-        assert!(resaved.starts_with("version: 3"));
+        assert!(resaved.starts_with("version: 4"));
         assert!(!resaved.contains("last_run"));
         assert!(!resaved.contains("latest_report"));
         assert!(!resaved.contains("updated_at"));
@@ -321,7 +326,7 @@ assets: {}\n";
         fs::create_dir_all(&dir).unwrap();
 
         let lock = load_lock(Scope::Project, &dir).unwrap();
-        assert_eq!(lock.version, 3);
+        assert_eq!(lock.version, 4);
         assert!(lock.skills.is_empty());
 
         let _ = fs::remove_dir_all(&dir);

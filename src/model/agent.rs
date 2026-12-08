@@ -40,6 +40,8 @@ pub(crate) enum Agent {
     GithubCopilot,
     #[serde(rename = "goose")]
     Goose,
+    #[serde(rename = "grok")]
+    Grok,
     #[serde(rename = "junie")]
     Junie,
     #[serde(rename = "kiro-cli")]
@@ -79,6 +81,7 @@ pub(crate) const AGENT_PRESETS: &[Agent] = &[
     Agent::GeminiCli,
     Agent::GithubCopilot,
     Agent::Goose,
+    Agent::Grok,
     Agent::Junie,
     Agent::KiroCli,
     Agent::OpenClaw,
@@ -332,6 +335,13 @@ fn mcp_servers_target(base: &Path, rel: &str) -> McpSettingsTarget {
     }
 }
 
+pub(crate) fn grok_mcp_target(root: &Path) -> McpSettingsTarget {
+    McpSettingsTarget {
+        path: root.join(".grok/config.toml"),
+        format: McpSettingsFormat::GrokToml,
+    }
+}
+
 impl Agent {
     pub(crate) fn global_path(self, home: &Path) -> PathBuf {
         match self {
@@ -347,6 +357,7 @@ impl Agent {
             Agent::GeminiCli => home.join(".gemini/skills"),
             Agent::GithubCopilot => home.join(".copilot/skills"),
             Agent::Goose => home.join(".config/goose/skills"),
+            Agent::Grok => home.join(".grok/skills"),
             Agent::Junie => home.join(".junie/skills"),
             Agent::KiroCli => home.join(".kiro/skills"),
             Agent::OpenClaw => home.join(".openclaw/skills"),
@@ -389,6 +400,7 @@ impl Agent {
                 format: McpSettingsFormat::CodexToml,
             },
             Agent::Goose => mcp_servers_target(home, ".config/goose/mcp.json"),
+            Agent::Grok => grok_mcp_target(home),
             Agent::Junie => mcp_servers_target(home, ".junie/mcp.json"),
             Agent::KiroCli => mcp_servers_target(home, ".kiro/mcp.json"),
             Agent::OpenClaw => mcp_servers_target(home, ".openclaw/mcp.json"),
@@ -421,6 +433,7 @@ impl Agent {
             Agent::GeminiCli => project_root.join(".gemini/skills"),
             Agent::GithubCopilot => project_root.join(".copilot/skills"),
             Agent::Goose => project_root.join(".goose/skills"),
+            Agent::Grok => project_root.join(".grok/skills"),
             Agent::Junie => project_root.join(".junie/skills"),
             Agent::KiroCli => project_root.join(".kiro/skills"),
             Agent::OpenClaw => project_root.join(".openclaw/skills"),
@@ -459,6 +472,7 @@ impl Agent {
             },
             Agent::Amp => mcp_servers_target(project_root, ".amp/mcp.json"),
             Agent::Trae => mcp_servers_target(project_root, ".trae/mcp.json"),
+            Agent::Grok => grok_mcp_target(project_root),
             Agent::Junie => mcp_servers_target(project_root, ".junie/mcp/mcp.json"),
             Agent::KiroCli => mcp_servers_target(project_root, ".kiro/settings/mcp.json"),
             Agent::OpenCode => McpSettingsTarget {
@@ -511,6 +525,11 @@ impl Agent {
                 CommandFormat::MarkdownFrontmatter,
             ),
             Agent::Roo => cmd(home, ".roo/commands", CommandFormat::MarkdownFrontmatter),
+            Agent::Grok => cmd(
+                home,
+                ".grok/commands",
+                CommandFormat::MarkdownFlatFrontmatter,
+            ),
             Agent::Codex => cmd(home, ".codex/prompts", CommandFormat::MarkdownFrontmatter),
             Agent::GeminiCli => cmd(home, ".gemini/commands", CommandFormat::GeminiToml),
             Agent::ZCode => cmd(home, ".zcode/commands", CommandFormat::MarkdownFrontmatter),
@@ -560,6 +579,11 @@ impl Agent {
             Agent::Pi => cmd(
                 project_root,
                 ".pi/prompts",
+                CommandFormat::MarkdownFlatFrontmatter,
+            ),
+            Agent::Grok => cmd(
+                project_root,
+                ".grok/commands",
                 CommandFormat::MarkdownFlatFrontmatter,
             ),
             Agent::Continue => cmd(project_root, ".continue/prompts", CommandFormat::PromptFile),
@@ -625,6 +649,7 @@ impl Agent {
             Agent::OpenCode => subagent(home, ".config/opencode/agents", F::OpenCode),
             Agent::Augment => subagent(home, ".augment/agents", F::Augment),
             Agent::Cline => subagent(home, ".cline/agents", F::Cline),
+            Agent::Grok => subagent(home, ".grok/agents", F::Grok),
             Agent::Goose => subagent(home, ".goose/agents", F::Goose),
             Agent::Junie => subagent(home, ".junie/agents", F::Junie),
             Agent::KiroCli => subagent(home, ".kiro/agents", F::Kiro),
@@ -659,6 +684,7 @@ impl Agent {
             Agent::OpenCode => subagent(project_root, ".opencode/agents", F::OpenCode),
             Agent::Augment => subagent(project_root, ".augment/agents", F::Augment),
             Agent::Cline => subagent(project_root, ".cline/agents", F::Cline),
+            Agent::Grok => subagent(project_root, ".grok/agents", F::Grok),
             Agent::Goose => subagent(project_root, ".goose/agents", F::Goose),
             Agent::Junie => subagent(project_root, ".junie/agents", F::Junie),
             Agent::KiroCli => subagent(project_root, ".kiro/agents", F::Kiro),
@@ -692,6 +718,9 @@ impl Agent {
             // Codex writes only under `$CODEX_HOME`, so it has no project target
             Agent::Codex => Some(PluginTarget::Codex {
                 config: crate::plugins::codex::codex_home(home).join("config.toml"),
+            }),
+            Agent::Grok => Some(PluginTarget::Grok {
+                home: crate::plugins::grok::home(home),
             }),
             _ => None,
         }
@@ -727,7 +756,7 @@ impl Agent {
         match self {
             // Aggregate single-file instruction files
             Agent::ClaudeCode => instruction(project_root, "CLAUDE.md", Agg),
-            Agent::Codex => instruction(project_root, "AGENTS.md", Agg),
+            Agent::Codex | Agent::Grok => instruction(project_root, "AGENTS.md", Agg),
             Agent::OpenCode => instruction(project_root, "AGENTS.md", Agg),
             Agent::Amp => instruction(project_root, "AGENTS.md", Agg),
             Agent::Pi => instruction(project_root, "AGENTS.md", Agg),
@@ -773,6 +802,7 @@ impl Agent {
         use InstructionFormat::{AggregateMarkdown as Agg, CursorMdc, PlainMarkdownDir as Dir};
         match self {
             Agent::ClaudeCode => instruction(home, ".claude/CLAUDE.md", Agg),
+            Agent::Grok => instruction(home, ".grok/AGENTS.md", Agg),
             Agent::Codex => instruction(home, ".codex/AGENTS.md", Agg),
             Agent::GeminiCli => instruction(home, ".gemini/GEMINI.md", Agg),
             Agent::Antigravity => instruction(home, ".gemini/GEMINI.md", Agg),
@@ -931,6 +961,43 @@ mod tests {
         // Warp / Trae globals are UI-managed → no syncable file
         assert!(Agent::Warp.instructions_global_path(home).is_none());
         assert!(Agent::Trae.instructions_global_path(home).is_none());
+    }
+
+    #[test]
+    fn grok_resolves_native_destinations_in_both_scopes() {
+        let home = Path::new("/home/user");
+        let project = Path::new("/project");
+        let agent: Agent = serde_yaml::from_str("grok").unwrap();
+        assert_eq!(agent.global_path(home), home.join(".grok/skills"));
+        assert_eq!(agent.project_path(project), project.join(".grok/skills"));
+        for (root, command, subagent, mcp) in [
+            (
+                home,
+                agent.commands_global_path(home),
+                agent.agents_global_path(home),
+                agent.mcp_settings_target(home, Path::new("")),
+            ),
+            (
+                project,
+                agent.commands_project_path(project),
+                agent.agents_project_path(project),
+                agent.mcp_project_target(project),
+            ),
+        ] {
+            let command = command.unwrap();
+            assert_eq!(command.path, root.join(".grok/commands"));
+            assert_eq!(command.format, CommandFormat::MarkdownFlatFrontmatter);
+            assert_eq!(subagent.unwrap().path, root.join(".grok/agents"));
+            assert_eq!(mcp.unwrap(), grok_mcp_target(root));
+        }
+        assert_eq!(
+            agent.instructions_global_path(home).unwrap().path,
+            home.join(".grok/AGENTS.md")
+        );
+        assert_eq!(
+            agent.instructions_project_path(project).unwrap().path,
+            project.join("AGENTS.md")
+        );
     }
 
     #[test]

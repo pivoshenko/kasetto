@@ -85,6 +85,7 @@ are relative to `$HOME`, project paths to the project root. Every source field n
 | opencode | `~/.config/opencode/agents/` | `.opencode/agents/` | `<name>.md` | `description` plus `mode: subagent`; the filename is the name | [OpenCode](https://opencode.ai/docs/agents/) |
 | augment | `~/.augment/agents/` | `.augment/agents/` | `<name>.md` | `name`, `description`, `color`, `model`, `tools` mapped to Auggie's built-ins, `disallowedTools` as `disabled_tools` | [Augment](https://docs.augmentcode.com/cli/subagents) |
 | cline | `~/.cline/agents/` | `.cline/agents/` | `<name>.yaml` (frontmatter and body) | `name`, `description`, `tools` mapped to Cline tool ids | [Cline source](https://github.com/cline/cline/blob/72b3d7140553a733242126e51a7c2e87efe75c64/sdk/packages/core/src/extensions/tools/team/configured-agent-config.ts) |
+| grok | `~/.grok/agents/` | `.grok/agents/` | `<name>.md` | `name` (slugified), `description`, `tools`, `disallowedTools`, `skills`, `maxTurns`, `background` | [Grok Build](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-agent/src/config.rs) |
 | goose | `~/.goose/agents/` | `.goose/agents/` | `<name>.md` | `name`, `description` | [Goose](https://goose-docs.ai/docs/guides/context-engineering/custom-agents) |
 | junie | `~/.junie/agents/` | `.junie/agents/` | `<name>.md` | `name` (slugified), `description`, `model`, `tools` and `disallowedTools` limited to the names Junie shares, `maxTurns`, `skills` | [Junie](https://junie.jetbrains.com/docs/junie-cli-subagents.html) |
 | kiro-cli | `~/.kiro/agents/` | `.kiro/agents/` | `<name>.md` | `name`, `description`, `tools` mapped to `read`, `write`, `shell`, `web` | [Kiro](https://kiro.dev/docs/custom-agents/configuration-reference/) |
@@ -97,7 +98,7 @@ A few rules apply across the table:
 - `model` is kept as-is only for Augment and Junie. Cursor, Gemini CLI, and ZCode keep only `model: inherit`, and every other tool drops `model`, because a Claude alias such as `sonnet` means nothing there
 - A tool argument form such as `Bash(git *)` maps by its base name, `Bash`, and the warning says the
   argument restriction is lost: the agent can then run any shell command, not only `git`
-- `mcp__server__tool` entries survive only for Trae and ZCode, the two tools that accept them
+- `mcp__server__tool` entries survive the tool-name mapping only for Trae and ZCode, the two tools that accept them
 - A slugified name is lowercase `a-z`, `0-9`, and `-` only, for the loaders that reject anything else
 
 ## Dropped Fields

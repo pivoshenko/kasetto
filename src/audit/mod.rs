@@ -54,7 +54,8 @@ use crate::error::{Result, err};
 use crate::fsops::{dirs_home, dirs_kasetto_cache, dirs_kasetto_config};
 use crate::lock::LockFile;
 use crate::model::{
-    INLINE_SOURCE, McpSettingsTarget, Scope, all_mcp_project_targets, all_mcp_settings_targets,
+    INLINE_SOURCE, McpSettingsFormat, McpSettingsTarget, Scope, all_mcp_project_targets,
+    all_mcp_settings_targets,
 };
 
 use mcp::Package;
@@ -297,6 +298,10 @@ pub(crate) fn collect_targets(
             // holds resolved secrets and must not travel with the target
             let spec = settings
                 .iter()
+                .filter(|t| {
+                    t.format != McpSettingsFormat::GrokToml
+                        || lock.grok_mcp_servers.contains(server)
+                })
                 .find_map(|t| crate::mcps::read_server_definition(server, t))
                 .map(|def| mcp::ServerSpec::from_definition(&def));
             out.push(AuditTarget {

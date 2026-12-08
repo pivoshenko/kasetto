@@ -1,7 +1,7 @@
 //! Package that contains MCP pack merge / removal across agent-native config formats.
 
-mod codex;
 mod merge;
+mod toml_config;
 
 use std::fs;
 use std::path::Path;
@@ -30,12 +30,25 @@ pub(crate) fn merge_mcp_config(
             merge::merge_opencode_mcp_object(src_map, &target.path, overwrite)
         }
         McpSettingsFormat::CodexToml => {
-            codex::merge_codex_config_toml(src_map, &target.path, overwrite)
+            toml_config::merge_codex_config_toml(src_map, &target.path, overwrite)
         }
+        McpSettingsFormat::GrokToml => Err(crate::error::err(
+            "Grok MCP merge requires ownership tracking",
+        )),
         McpSettingsFormat::ZCode => {
             merge::merge_zcode_servers_object(src_map, &target.path, overwrite)
         }
     }
+}
+
+pub(crate) fn merge_grok_config(
+    servers: &serde_json::Map<String, serde_json::Value>,
+    path: &Path,
+    overwrite: bool,
+    owned: &mut std::collections::BTreeSet<String>,
+) -> Result<()> {
+    owned.extend(toml_config::merge_grok(servers, path, overwrite, owned)?);
+    Ok(())
 }
 
 pub(crate) fn remove_mcp_server(
@@ -46,7 +59,9 @@ pub(crate) fn remove_mcp_server(
         return Ok(());
     }
     match target.format {
-        McpSettingsFormat::CodexToml => codex::remove_server(server_name, &target.path),
+        McpSettingsFormat::CodexToml | McpSettingsFormat::GrokToml => {
+            toml_config::remove_server(server_name, &target.path)
+        }
         McpSettingsFormat::McpServers => {
             json_remove_key(server_name, &target.path, &["mcpServers"])
         }
@@ -79,7 +94,9 @@ pub(crate) fn servers_present_in_settings(
         return true;
     }
     match target.format {
-        McpSettingsFormat::CodexToml => codex::servers_present(server_names, &target.path),
+        McpSettingsFormat::CodexToml | McpSettingsFormat::GrokToml => {
+            toml_config::servers_present(server_names, &target.path)
+        }
         McpSettingsFormat::McpServers => {
             json_all_keys_present(server_names, &target.path, &["mcpServers"])
         }
@@ -99,7 +116,9 @@ pub(crate) fn servers_present_in_settings(
 /// not track.
 pub(crate) fn list_server_names(target: &crate::model::McpSettingsTarget) -> Vec<String> {
     match target.format {
-        McpSettingsFormat::CodexToml => codex::list_server_names(&target.path),
+        McpSettingsFormat::CodexToml | McpSettingsFormat::GrokToml => {
+            toml_config::list_server_names(&target.path)
+        }
         McpSettingsFormat::McpServers => json_server_names(&target.path, &["mcpServers"]),
         McpSettingsFormat::VsCodeServers => json_server_names(&target.path, &["servers"]),
         McpSettingsFormat::OpenCode => json_server_names(&target.path, &["mcp"]),
@@ -116,7 +135,9 @@ pub(crate) fn read_server_definition(
     target: &crate::model::McpSettingsTarget,
 ) -> Option<serde_json::Value> {
     let keys: &[&str] = match target.format {
-        McpSettingsFormat::CodexToml => return codex::read_server(server_name, &target.path),
+        McpSettingsFormat::CodexToml | McpSettingsFormat::GrokToml => {
+            return toml_config::read_server(server_name, &target.path);
+        }
         McpSettingsFormat::McpServers => &["mcpServers"],
         McpSettingsFormat::VsCodeServers => &["servers"],
         McpSettingsFormat::OpenCode => &["mcp"],
@@ -173,6 +194,67 @@ mod tests {
             .and_then(|m| m.as_object())
             .cloned()
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn grok_merge_uses_native_transport_and_preserves_existing_servers() {
+        let dir = temp_dir("kasetto-mcp-grok");
+        let target = crate::model::grok_mcp_target(&dir);
+        fs::create_dir_all(dir.join(".grok")).unwrap();
+        fs::write(
+            &target.path,
+            "[mcp_servers.manual]\ncommand = 'manual'\n[cli]\nauto_update = false\n",
+        )
+        .unwrap();
+
+        let mut owned = std::collections::BTreeSet::new();
+        let servers = serde_json::json!({
+            "manual": {"command": "replacement"},
+            "local": {"command": "tool", "args": ["read"], "cwd": "/tmp", "env": {"TOKEN": "one"}},
+            "remote": {"type": "sse", "serverUrl": "https://example.com/mcp", "headers": {"Authorization": "one"}, "enabled": false}
+        });
+        merge_grok_config(
+            servers.as_object().unwrap(),
+            &target.path,
+            false,
+            &mut owned,
+        )
+        .unwrap();
+        assert_eq!(
+            owned.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["local", "remote"]
+        );
+        assert_eq!(
+            read_server_definition("local", &target).unwrap()["cwd"],
+            "/tmp"
+        );
+        let remote = read_server_definition("remote", &target).unwrap();
+        assert_eq!(remote["url"], "https://example.com/mcp");
+        assert_eq!(remote["type"], "sse");
+        assert_eq!(remote["enabled"], false);
+        assert_eq!(remote["headers"]["Authorization"], "one");
+
+        let update = serde_json::json!({
+            "manual": {"command": "replacement"},
+            "local": {"command": "tool", "env": {"TOKEN": "two"}}
+        });
+        merge_grok_config(update.as_object().unwrap(), &target.path, true, &mut owned).unwrap();
+        assert_eq!(
+            read_server_definition("local", &target).unwrap()["env"]["TOKEN"],
+            "two"
+        );
+        assert_eq!(
+            read_server_definition("manual", &target).unwrap()["command"],
+            "manual"
+        );
+
+        for name in owned {
+            remove_mcp_server(&name, &target).unwrap();
+        }
+        assert_eq!(list_server_names(&target), ["manual"]);
+        let config: toml::Table =
+            toml::from_str(&fs::read_to_string(target.path).unwrap()).unwrap();
+        assert_eq!(config["cli"]["auto_update"].as_bool(), Some(false));
     }
 
     #[test]
@@ -288,6 +370,30 @@ mod tests {
         let args = mcp["demo"]["args"].as_array().unwrap();
         assert_eq!(args[0].as_str().unwrap(), "p");
         assert_eq!(mcp["demo"]["env"]["K"].as_str().unwrap(), "v");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn merge_codex_preserves_invalid_toml_error() {
+        let dir = temp_dir("kasetto-mcps-codex-invalid");
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("config.toml");
+        fs::write(&target, "invalid = [").unwrap();
+        let tgt = McpSettingsTarget {
+            path: target.clone(),
+            format: McpSettingsFormat::CodexToml,
+        };
+        let error = merge_mcp_config(&servers(r#"{"mcpServers":{}}"#), &tgt, false)
+            .unwrap_err()
+            .to_string();
+        let parse_error = toml::from_str::<TomlVal>("invalid = [").unwrap_err();
+        assert_eq!(
+            error,
+            format!(
+                "invalid Codex config TOML {}: {parse_error}",
+                target.display()
+            )
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

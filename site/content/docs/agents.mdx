@@ -1,6 +1,6 @@
 ---
 title: "Supported Agents"
-description: "All 23 agents Kasetto syncs to - Claude Code, Cursor, Codex, Pi, Copilot, Windsurf, Gemini CLI and more - and where each expects its files."
+description: "All 24 agents Kasetto syncs to - Claude Code, Cursor, Codex, Pi, Copilot, Windsurf, Gemini CLI and more - and where each expects its files."
 ---
 
 Set the `agent` field in your [config](/docs/configuration) and Kasetto figures out where to put things. Each preset maps to the directory that agent expects.
@@ -20,6 +20,7 @@ Set the `agent` field in your [config](/docs/configuration) and Kasetto figures 
 | Gemini CLI     | `gemini-cli`     | `~/.gemini/skills/`             |
 | GitHub Copilot | `github-copilot` | `~/.copilot/skills/`            |
 | Goose          | `goose`          | `~/.config/goose/skills/`       |
+| Grok Build     | `grok`           | `~/.grok/skills/`               |
 | Junie          | `junie`          | `~/.junie/skills/`              |
 | Kiro CLI       | `kiro-cli`       | `~/.kiro/skills/`               |
 | OpenClaw       | `openclaw`       | `~/.openclaw/skills/`           |
@@ -51,6 +52,7 @@ file per instruction) are noted below; project paths are relative to the reposit
 | Gemini CLI     | `GEMINI.md`                          | `~/.gemini/GEMINI.md`                          | aggregate |
 | Antigravity    | `GEMINI.md`                          | `~/.gemini/GEMINI.md`                          | aggregate |
 | GitHub Copilot | `.github/copilot-instructions.md`    | `~/.copilot/copilot-instructions.md`           | aggregate |
+| Grok Build     | `AGENTS.md`                          | `~/.grok/AGENTS.md`                            | aggregate |
 | Junie          | `.junie/AGENTS.md`                   | `~/.junie/AGENTS.md`                           | aggregate |
 | Goose          | `.goosehints`                        | `~/.config/goose/.goosehints`                  | aggregate |
 | Warp           | `WARP.md`                            | - (UI-managed)                                 | aggregate |
@@ -76,10 +78,13 @@ cross-tool `AGENTS.md` standard as a fallback. See the
 Pi merges MCPs into `~/.pi/agent/mcp.json` globally (under `PI_CODING_AGENT_DIR` when set)
 and `.pi/mcp.json` per project, using the same `mcpServers` shape as Claude Code.
 
+Grok Build merges MCPs into `~/.grok/config.toml` globally and `.grok/config.toml` per project,
+under `[mcp_servers]`. Kasetto only overwrites or removes Grok server keys it wrote.
+
 ## Subagent Destinations
 
 `agents` (subagents) land in each tool's own subagent directory, such as `.claude/agents/` or
-`.github/agents/`, never in the skills path above. Fourteen of these agents support them; see
+`.github/agents/`, never in the skills path above. Fifteen of these agents support them; see
 [Subagents](/docs/subagents#per-tool-output) for every path, file format, and what each one keeps.
 
 ## Plugin Destinations
@@ -88,7 +93,8 @@ and `.pi/mcp.json` per project, using the same `mcpServers` shape as Claude Code
 enables the plugin in a settings file that only Claude Code (`.claude/settings.json`) and Copilot CLI
 (`.copilot/settings.json`, or `.github/copilot/settings.json` in a project) read. For Codex, in
 global scope only, it runs the `codex plugin` CLI, which records the plugin in
-`$CODEX_HOME/config.toml`; see [Plugins](/docs/plugins#supported-tools).
+`$CODEX_HOME/config.toml`. Grok Build also installs through its own CLI in global scope. See
+[Plugins](/docs/plugins#supported-tools).
 
 ## Custom Paths
 

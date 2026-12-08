@@ -36,9 +36,9 @@ A look at what `kst sync` actually does: how skills are installed, how MCP confi
    e. Remove MCP entries no longer in config
 7. Sync plugins
    a. For each plugin source: decide whether a fetch is needed (the lock pins every plugin and the ref has not moved -> no network; drift in a tool's settings or in Codex never needs one)
-   b. Materialize (download if remote) only when a fetch is needed, and read the marketplace name and plugins from .claude-plugin/marketplace.json
-   c. For each plugin: hash -> compare to lock -> declare the marketplace and enable the plugin in each tool's settings if changed or missing; for Codex, run codex plugin marketplace add and codex plugin add unless config.toml and the plugin cache show it installed
-   d. Remove plugin keys and marketplace entries no longer in config (codex plugin remove and codex plugin marketplace remove for Codex)
+   b. Materialize (download if remote) only when a fetch is needed, and read the marketplace name and plugins from .claude-plugin/marketplace.json (Grok-only configs also accept .grok-plugin/marketplace.json)
+   c. For each plugin: hash -> compare to lock -> declare the marketplace and enable the plugin in each tool's settings if changed or missing; for Codex, run codex plugin marketplace add and codex plugin add unless config.toml and the plugin cache show it installed. Grok Build uses its own CLI to register the marketplace and install the plugin in global scope
+   d. Remove plugin keys and marketplace entries no longer in config (Codex and Grok Build uninstall through their CLIs)
 8. Save lock file and report (unless --dry-run)
 ```
 
@@ -95,6 +95,7 @@ Kasetto auto-detects the right format for each agent:
 | VS Code servers JSON | GitHub Copilot                                   | `.vscode/mcp.json`                 |
 | OpenCode JSON        | OpenCode                                         | `.config/opencode/opencode.json`   |
 | Codex TOML           | Codex                                            | `.codex/config.toml`               |
+| Grok TOML            | Grok Build                                       | `.grok/config.toml`                |
 | ZCode JSON           | ZCode (nested `mcp.servers`)                     | `.zcode/cli/config.json`           |
 
 All formats follow the same additive-merge rules.
@@ -134,7 +135,7 @@ The lock is also how Kasetto knows what to remove when you drop a source from th
 
 **MCPs** are tracked as assets with the server names they installed (e.g., `destination: "git-tools,airflow"`). Only these tracked names are removed during cleanup.
 
-**Plugins** are tracked as a `plugin` entry per enabled plugin, a `plugin-marketplace` entry per marketplace Kasetto declared, holding a hash of the `source` it wrote, and a `codex-marketplace` entry per marketplace Kasetto added to Codex, holding a hash of the table Codex wrote. A marketplace you declared or added yourself is never recorded. See [Plugins](/docs/plugins#ownership).
+**Plugins** are tracked as a `plugin` entry per enabled plugin, a `plugin-marketplace` entry per marketplace Kasetto declared, holding a hash of the `source` it wrote, and a `codex-marketplace` entry per marketplace Kasetto added to Codex, holding a hash of the table Codex wrote. A marketplace you declared or added yourself is never recorded. Grok Build keeps machine-local install and marketplace ownership beside the global lock. See [Plugins](/docs/plugins#ownership).
 
 <Callout type="info">
 
@@ -200,7 +201,7 @@ Removes everything tracked in the lock file for the given scope:
 
 - Deletes all tracked skill directories
 - Removes all tracked MCP entries from every agent's settings file
-- Removes all tracked plugin keys and Kasetto-declared marketplace entries, and uninstalls tracked Codex plugins and marketplaces through the `codex` CLI
+- Removes all tracked plugin keys and Kasetto-declared marketplace entries, and uninstalls tracked Codex and Grok Build plugins and marketplaces through their CLIs
 - Clears the lock file
 
 `--dry-run` prints what would be removed (skill destinations and MCP pack lines) without changing disk.

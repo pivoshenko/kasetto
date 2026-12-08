@@ -117,7 +117,14 @@ pub(super) fn sync_plugins(
     actions: &mut Vec<Action>,
 ) -> Result<Vec<String>> {
     let targets = resolve_plugin_targets(ctx.cfg, ctx.scope, ctx.cfg_dir)?;
-    sync_with(ctx, &targets, &SystemCodex, lock, summary, actions)
+    let mut warnings = sync_with(ctx, &targets, &SystemCodex, lock, summary, actions)?;
+    if ctx.scope == crate::model::Scope::Project
+        && !ctx.cfg.plugins.is_empty()
+        && ctx.cfg.agents().contains(&crate::model::Agent::Grok)
+    {
+        warnings.push("Grok plugin installs require global scope".into());
+    }
+    Ok(warnings)
 }
 
 fn sync_with(
@@ -128,10 +135,25 @@ fn sync_with(
     summary: &mut Summary,
     actions: &mut Vec<Action>,
 ) -> Result<Vec<String>> {
+    let grok_home = targets.iter().find_map(|target| match target {
+        PluginTarget::Grok { home } => Some(home.as_path()),
+        _ => None,
+    });
+    let grok_only = grok_home.is_some() && targets.len() == 1;
+    let grok_runner = grok_home.map(crate::plugins::grok::System);
+    let mut grok = if ctx.dry_run || ctx.locked {
+        None
+    } else {
+        grok_home
+            .zip(grok_runner.as_ref())
+            .map(|(home, runner)| crate::plugins::grok::Session::open(home, runner))
+            .transpose()?
+    };
+    let mut blocked_grok = HashSet::new();
     let mut codex = CodexLeg {
         config: targets.iter().find_map(|t| match t {
             PluginTarget::Codex { config } => Some(config.clone()),
-            PluginTarget::Settings { .. } => None,
+            PluginTarget::Settings { .. } | PluginTarget::Grok { .. } => None,
         }),
         runner,
         available: None,
@@ -139,8 +161,16 @@ fn sync_with(
     };
 
     if ctx.cfg.plugins.is_empty() {
+        if let Some(grok) = &mut grok
+            && let Err(e) = grok.prune(&HashSet::new(), true)
+        {
+            fail(summary, actions, "grok", "source_error", e.to_string());
+        }
         remove_stale(ctx, lock, summary, actions, &HashSet::new(), &mut codex);
         return Ok(codex.warnings);
+    }
+    if grok_home.is_some() && ctx.locked {
+        codex.warn("--locked skips Grok plugin changes".into());
     }
     if targets.is_empty() {
         return Ok(codex.warnings);
@@ -188,7 +218,13 @@ fn sync_with(
         };
 
         let update_active = update_active_for_source(ctx, &src.source, &desired_names);
-        let fetch = update_active || needs_fetch(src, &desired_names, lock);
+        let verify_grok = grok.as_ref().is_some_and(|session| {
+            !grok_only
+                && desired_names
+                    .iter()
+                    .any(|name| !session.owns(&plugin_asset_id(&src.source, name)))
+        });
+        let fetch = update_active || needs_fetch(src, &desired_names, lock) || verify_grok;
         let fetch = match plan_materialize(ctx, &src.source, fetch) {
             Ok(fetch) => fetch,
             Err(msg) => {
@@ -247,7 +283,12 @@ fn sync_with(
             cleanup_dirs.push(d);
         }
 
-        let marketplace = match read_marketplace(&root) {
+        let read = if grok_only {
+            crate::plugins::read_grok_marketplace
+        } else {
+            read_marketplace
+        };
+        let marketplace = match read(&root) {
             Ok(m) => m,
             Err(e) => {
                 protect(&mut desired_ids);
@@ -255,6 +296,30 @@ fn sync_with(
                 continue;
             }
         };
+
+        if grok_home.is_some() && !grok_only {
+            let native_matches = crate::plugins::read_grok_marketplace(&root).is_ok_and(|native| {
+                let hashes = |catalog: &Marketplace| {
+                    select(src, catalog).ok().and_then(|(plugins, _)| {
+                        plugins
+                            .into_iter()
+                            .map(|p| Some((p.name.clone(), p.hash(&root).ok()?)))
+                            .collect::<Option<BTreeMap<_, _>>>()
+                    })
+                };
+                hashes(&native).is_some_and(|native| Some(native) == hashes(&marketplace))
+            });
+            if !native_matches {
+                blocked_grok.insert(src.source.clone());
+                broken(
+                    summary,
+                    actions,
+                    &src.source,
+                    "plugin:grok",
+                    "Grok and Claude marketplace catalogs select different plugin content".into(),
+                );
+            }
+        }
 
         let (selected, missing) = match select(src, &marketplace) {
             Ok(s) => s,
@@ -326,8 +391,94 @@ fn sync_with(
         remove_stale(ctx, lock, summary, actions, &desired_ids, &mut codex);
     }
 
+    if let Some(grok) = &mut grok
+        && summary.failed == 0
+        && summary.broken == 0
+        && let Err(e) = grok.prune(&desired_ids, false)
+    {
+        fail(summary, actions, "grok", "source_error", e.to_string());
+    }
+
     for plan in &plans {
-        apply_plan(ctx, lock, summary, actions, targets, plan, &mut codex)?;
+        if !grok_only {
+            apply_plan(ctx, lock, summary, actions, targets, plan, &mut codex)?;
+        }
+        if blocked_grok.contains(&plan.source) {
+            continue;
+        }
+        if let Some(grok) = &mut grok {
+            let Some(spec) = ctx
+                .cfg
+                .plugins
+                .iter()
+                .find(|spec| spec.source == plan.source)
+            else {
+                continue;
+            };
+            for (name, hash) in &plan.plugins {
+                let id = plugin_asset_id(&plan.source, plugin_of(name));
+                let pinned = lock.assets.get(&id);
+                let digest = hash
+                    .as_deref()
+                    .or_else(|| pinned.map(|a| a.hash.as_str()))
+                    .unwrap_or_default();
+                match grok.sync(spec, ctx.cfg_dir, &id, plugin_of(name), digest) {
+                    Ok(status) => {
+                        if grok_only && hash.is_some() {
+                            lock.save_tracked_asset(
+                                &id,
+                                AssetEntry {
+                                    kind: PLUGIN.into(),
+                                    name: name.clone(),
+                                    hash: digest.into(),
+                                    source: plan.source.clone(),
+                                    destination: String::new(),
+                                    source_revision: plan.revision.clone(),
+                                    has_secrets: false,
+                                },
+                            );
+                        }
+                        if grok_only || status != "unchanged" {
+                            match status {
+                                "installed" => summary.installed += 1,
+                                "updated" => summary.updated += 1,
+                                _ => summary.unchanged += 1,
+                            }
+                            actions.push(Action {
+                                source: Some(plan.source.clone()),
+                                skill: Some(format!("plugin:{name} (Grok)")),
+                                status: status.into(),
+                                error: None,
+                            });
+                        }
+                    }
+                    Err(e) => broken(
+                        summary,
+                        actions,
+                        &plan.source,
+                        &format!("plugin:{name} (Grok)"),
+                        e.to_string(),
+                    ),
+                }
+            }
+        } else if grok_only && ctx.dry_run && !ctx.locked {
+            for (name, _) in &plan.plugins {
+                actions.push(Action {
+                    source: Some(plan.source.clone()),
+                    skill: Some(format!("plugin:{name} (Grok)")),
+                    status: "would_install".into(),
+                    error: None,
+                });
+                summary.installed += 1;
+            }
+        }
+    }
+    if let Some(grok) = &mut grok
+        && summary.failed == 0
+        && summary.broken == 0
+        && let Err(e) = grok.prune(&desired_ids, true)
+    {
+        fail(summary, actions, "grok", "source_error", e.to_string());
     }
     for d in cleanup_dirs {
         let _ = fs::remove_dir_all(d);
@@ -402,14 +553,18 @@ pub(crate) fn lock_entries(
     prev: &BTreeMap<String, AssetEntry>,
 ) -> Result<Vec<(String, AssetEntry)>> {
     let failed = |why: String| crate::error::err(format!("{}: {why}", src.source));
-    let marketplace = read_marketplace(root)?;
+    let marketplace = if matches!(targets, [PluginTarget::Grok { .. }]) {
+        crate::plugins::read_grok_marketplace(root)?
+    } else {
+        read_marketplace(root)?
+    };
     let (selected, missing) = select(src, &marketplace).map_err(failed)?;
     if let Some((_, why)) = missing.into_iter().next() {
         return Err(failed(why));
     }
     let codex = targets.iter().find_map(|t| match t {
         PluginTarget::Codex { config } => Some(config),
-        PluginTarget::Settings { .. } => None,
+        PluginTarget::Settings { .. } | PluginTarget::Grok { .. } => None,
     });
     selected
         .into_iter()

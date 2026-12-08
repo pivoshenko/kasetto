@@ -79,7 +79,7 @@ fn str_field<'a>(fields: &'a Mapping, key: &str) -> Option<&'a str> {
 #[derive(Clone, Copy)]
 enum NameRule {
     Keep,
-    /// Lowercase slug, for loaders that reject anything else (Gemini CLI, Junie, Trae).
+    /// Lowercase slug, for loaders that reject anything else (Gemini CLI, Junie, Trae, Grok Build).
     Slug,
     /// Identity comes from the filename (OpenCode).
     Omit,
@@ -313,6 +313,11 @@ fn spec(format: AgentFormat) -> Spec {
             copy: &["maxTurns", "skills"],
             ..plain(Slug, Keep)
         },
+        AgentFormat::Grok => Spec {
+            copy: &["tools", "disallowedTools", "skills", "maxTurns"],
+            background: Some("background"),
+            ..plain(Slug, Drop)
+        },
         AgentFormat::Kiro => Spec {
             tools: Some(tools(ToolMap::Table(KIRO_TOOLS), None, List, false)),
             ..plain(KeepName, Drop)
@@ -363,7 +368,7 @@ pub(crate) fn render(text: &str, stem: &str, format: AgentFormat) -> Result<Rend
             dropped: Vec::new(),
         }),
         AgentFormat::CodexToml => render_codex(&agent),
-        _ => render_frontmatter(&agent, &spec(format)),
+        _ => render_frontmatter(&agent, &spec(format), format),
     }
 }
 
@@ -411,7 +416,23 @@ fn render_codex(agent: &SourceAgent) -> Result<Rendered> {
     Ok(Rendered { text, dropped })
 }
 
-fn render_frontmatter(agent: &SourceAgent, spec: &Spec) -> Result<Rendered> {
+fn valid_grok_field(key: &str, value: &Value) -> bool {
+    let strings = || {
+        value
+            .as_sequence()
+            .is_some_and(|items| items.iter().all(Value::is_string))
+    };
+    match key {
+        "tools" | "disallowedTools" => value.is_string() || strings(),
+        "skills" => strings(),
+        "maxTurns" => value
+            .as_u64()
+            .is_some_and(|n| n > 0 && u32::try_from(n).is_ok()),
+        _ => false,
+    }
+}
+
+fn render_frontmatter(agent: &SourceAgent, spec: &Spec, format: AgentFormat) -> Result<Rendered> {
     let fields = &agent.fields;
     let mut out = Mapping::new();
     let mut carried: Vec<&str> = vec!["name", "description"];
@@ -496,6 +517,9 @@ fn render_frontmatter(agent: &SourceAgent, spec: &Spec) -> Result<Rendered> {
 
     for key in spec.copy {
         if let Some(v) = fields.get(*key) {
+            if format == AgentFormat::Grok && !valid_grok_field(key, v) {
+                continue;
+            }
             carried.push(key);
             insert(&mut out, key, v.clone());
         }
@@ -715,6 +739,27 @@ mod tests {
             parsed["developer_instructions"].as_str(),
             Some("Say \"\"\" and ''' freely.\nLine two.")
         );
+    }
+
+    #[test]
+    fn grok_preserves_its_tool_list_syntax() {
+        let rendered = render(
+            "---\nname: Test Agent\ndescription: d\nmodel: sonnet\ntools: Agent(worker, researcher), Read\ndisallowedTools: [Bash]\nmaxTurns: 0\n---\nReview code.\n",
+            "test",
+            AgentFormat::Grok,
+        )
+        .unwrap();
+        let parsed = parse(&rendered.text).unwrap();
+        let fields: Value = serde_yaml::from_str(&parsed.frontmatter.unwrap()).unwrap();
+        assert_eq!(fields["name"].as_str(), Some("test-agent"));
+        assert_eq!(
+            fields["tools"].as_str(),
+            Some("Agent(worker, researcher), Read")
+        );
+        assert_eq!(fields["disallowedTools"][0].as_str(), Some("Bash"));
+        assert_eq!(parsed.body, "Review code.\n");
+        assert!(rendered.dropped.iter().any(|field| field == "model"));
+        assert!(rendered.dropped.iter().any(|field| field == "maxTurns"));
     }
 
     #[test]

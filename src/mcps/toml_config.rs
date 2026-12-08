@@ -1,5 +1,6 @@
-//! Module that contains the OpenAI Codex `~/.codex/config.toml` - `mcp_servers` map merge.
+//! Module that contains MCP settings edits for agents that use TOML.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -11,16 +12,8 @@ pub(super) fn merge_codex_config_toml(
     target_path: &Path,
     overwrite: bool,
 ) -> Result<()> {
-    let mut root = load_or_empty_toml(target_path)?;
-    let root_tbl = root
-        .as_table_mut()
-        .ok_or_else(|| err("Codex config root must be a TOML table"))?;
-    let mcp_entry = root_tbl
-        .entry("mcp_servers")
-        .or_insert_with(|| Toml::Table(Default::default()));
-    let mcp_tbl = mcp_entry
-        .as_table_mut()
-        .ok_or_else(|| err("Codex mcp_servers must be a TOML table"))?;
+    let mut root = load_or_empty_toml(target_path, "Codex")?;
+    let mcp_tbl = mcp_servers_mut(&mut root, "Codex")?;
 
     for (name, cfg) in src_map {
         if !overwrite && mcp_tbl.contains_key(name) {
@@ -30,11 +23,11 @@ pub(super) fn merge_codex_config_toml(
         mcp_tbl.insert(name.clone(), Toml::Table(table));
     }
 
-    write_codex_toml(target_path, &root)
+    write_toml(target_path, &root, "Codex config.toml")
 }
 
 pub(super) fn remove_server(server_name: &str, target_path: &Path) -> Result<()> {
-    let mut root = load_or_empty_toml(target_path)?;
+    let mut root = load_or_empty_toml(target_path, "Codex")?;
     if let Some(mcp) = root
         .as_table_mut()
         .and_then(|t| t.get_mut("mcp_servers"))
@@ -42,7 +35,7 @@ pub(super) fn remove_server(server_name: &str, target_path: &Path) -> Result<()>
     {
         mcp.remove(server_name);
     }
-    write_codex_toml(target_path, &root)
+    write_toml(target_path, &root, "Codex config.toml")
 }
 
 /// Every server name under `[mcp_servers]`. Read-only; empty when the file is
@@ -81,25 +74,34 @@ pub(super) fn servers_present(server_names: &[String], target_path: &Path) -> bo
     server_names.iter().all(|name| map.contains_key(name))
 }
 
-fn load_or_empty_toml(target_path: &Path) -> Result<Toml> {
+fn load_or_empty_toml(target_path: &Path, agent: &str) -> Result<Toml> {
     if !target_path.exists() {
         return Ok(Toml::Table(Default::default()));
     }
     let text = fs::read_to_string(target_path)?;
     toml::from_str::<Toml>(&text).map_err(|e| {
         err(format!(
-            "invalid Codex config TOML {}: {e}",
+            "invalid {agent} config TOML {}: {e}",
             target_path.display()
         ))
     })
 }
 
-fn write_codex_toml(target_path: &Path, root: &Toml) -> Result<()> {
+fn mcp_servers_mut<'a>(root: &'a mut Toml, agent: &str) -> Result<&'a mut toml::Table> {
+    root.as_table_mut()
+        .ok_or_else(|| err(format!("{agent} config root must be a TOML table")))?
+        .entry("mcp_servers")
+        .or_insert_with(|| Toml::Table(Default::default()))
+        .as_table_mut()
+        .ok_or_else(|| err(format!("{agent} mcp_servers must be a TOML table")))
+}
+
+fn write_toml(target_path: &Path, root: &Toml, description: &str) -> Result<()> {
     if let Some(parent) = target_path.parent() {
         fs::create_dir_all(parent)?;
     }
     let out = toml::to_string_pretty(root)
-        .map_err(|e| err(format!("failed to serialize Codex config.toml: {e}")))?;
+        .map_err(|e| err(format!("failed to serialize {description}: {e}")))?;
     fs::write(target_path, out)?;
     Ok(())
 }
@@ -179,5 +181,77 @@ fn json_mcp_server_to_codex_toml_table(
         }
     }
 
+    Ok(out)
+}
+
+/// Merge into Grok's native table and return only the names Kasetto wrote.
+pub(super) fn merge_grok(
+    servers: &serde_json::Map<String, serde_json::Value>,
+    path: &Path,
+    overwrite: bool,
+    owned: &BTreeSet<String>,
+) -> Result<BTreeSet<String>> {
+    let mut root = load_or_empty_toml(path, "Grok")?;
+    let table = mcp_servers_mut(&mut root, "Grok")?;
+    let mut written = BTreeSet::new();
+    for (name, server) in servers {
+        if table.contains_key(name) && !(overwrite && owned.contains(name)) {
+            continue;
+        }
+        table.insert(name.clone(), Toml::Table(grok_server(name, server)?));
+        written.insert(name.clone());
+    }
+    if !written.is_empty() {
+        write_toml(path, &root, "Grok config.toml")?;
+    }
+    Ok(written)
+}
+
+fn grok_server(name: &str, server: &serde_json::Value) -> Result<toml::Table> {
+    use serde_json::Value;
+    let invalid = |key: &str| err(format!("invalid Grok MCP server {name}: {key}"));
+    let obj = server
+        .as_object()
+        .ok_or_else(|| invalid("expected an object"))?;
+    let mut out = toml::Table::new();
+    let url = obj.get("url").or_else(|| obj.get("serverUrl"));
+    let kind = obj.get("type").and_then(Value::as_str);
+    let remote =
+        url.is_some() || matches!(kind, Some("http" | "https" | "sse" | "streamable-http"));
+    let (key, value, fields): (_, _, &[_]) = if remote {
+        if kind == Some("sse") {
+            out.insert("type".into(), Toml::String("sse".into()));
+        }
+        ("url", url, &["headers"])
+    } else {
+        ("command", obj.get("command"), &["args", "env", "cwd"])
+    };
+    let value = value
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| invalid(key))?;
+    out.insert(key.into(), Toml::String(value.into()));
+    for field in fields.iter().copied().chain(["enabled"]) {
+        let Some(value) = obj.get(field) else {
+            continue;
+        };
+        let valid = match field {
+            "args" => value
+                .as_array()
+                .is_some_and(|items| items.iter().all(Value::is_string)),
+            "env" | "headers" => value
+                .as_object()
+                .is_some_and(|map| map.values().all(Value::is_string)),
+            "enabled" => value.is_boolean(),
+            _ => value.is_string(),
+        };
+        if !valid {
+            return Err(invalid(field));
+        }
+        out.insert(
+            field.into(),
+            Toml::try_from(value).map_err(|_| invalid(field))?,
+        );
+    }
     Ok(out)
 }

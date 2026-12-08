@@ -1,6 +1,6 @@
 ---
 title: "Plugins"
-description: "Enable Claude Code plugins in Claude Code, Copilot CLI, and Codex from kasetto.yaml - Kasetto declares the marketplace, the tool installs the plugin."
+description: "Enable Claude Code plugins in Claude Code, Copilot CLI, Codex, and Grok Build from kasetto.yaml - Kasetto declares the marketplace, the tool installs the plugin."
 ---
 
 Kasetto can enable **plugins** from a Claude Code plugin marketplace. Unlike every other section of
@@ -12,7 +12,7 @@ behavior.
 
 Two tools read these keys today: Claude Code and the GitHub Copilot CLI. Codex has no such keys, so for
 Codex Kasetto runs the `codex plugin` CLI during the sync instead, and Codex clones, caches, and
-records the plugin itself; see [Codex](#codex).
+records the plugin itself; see [Codex](#codex). Grok Build also installs during sync, using the `grok plugin` CLI in global scope.
 
 ## Config
 
@@ -40,6 +40,8 @@ plugins:
 | `ref`     | no       | Tag (or branch) to pin, written to the tool as `ref`; takes priority over `branch`. Avoid a commit SHA, see [Caveats](#caveats) |
 | `sub-dir` | no       | Directory inside the source that holds `.claude-plugin/marketplace.json`, when it is not the repository root (`sub_dir` alias supported) |
 | `plugins` | **yes**  | `"*"` for every plugin in the marketplace, or a list of plugin names |
+
+For a Grok-only configuration, the source can also use `.grok-plugin/marketplace.json`.
 
 A plugin name is the `name` of its entry in `marketplace.json`, which is the key the tool enables,
 even when the plugin's own `plugin.json` says something else. Unlike skills and subagents, there is
@@ -172,9 +174,16 @@ These are reported broken and make the sync exit non-zero:
 - A plugin turned off by hand in `config.toml` (see [Ownership](#ownership))
 - Codex reading a different marketplace name, as above
 
+## Grok Build
+
+Grok Build installs declared plugins during global sync through the `grok plugin` CLI. Kasetto
+passes `--trust` for those plugins. Kasetto records its installs beside the global lock so it can
+uninstall them while preserving their data. Project sync reports that Grok plugin installation
+requires global scope. See the [Grok Build plugin guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/09-plugins.md).
+
 ## Tools Without Declarative Plugin Install
 
-Every other tool, and Codex at project scope, is skipped for plugins. `kst doctor` lists a
+Kasetto skips the tools below for plugins. `kst doctor` lists a
 configured one as an advisory warning without changing its exit code. Several of these tools have a
 plugin system, and some even read Claude marketplaces, but none has a file Kasetto can write that
 makes the tool fetch and install a Claude marketplace plugin by itself.
@@ -304,7 +313,7 @@ network, so `--locked` only warns. To turn a plugin off for good, remove it from
   marketplace update`. On a branch, `kst sync --update` refreshes the lock but writes the same
   `source`, so the tool's clone does not move on its own. Claude Code also keeps a cached plugin
   until its manifest `version` changes. The Copilot CLI ignores `autoUpdate` in a repository
-  settings file. Codex is the exception: when a sync brings new content for a plugin (a new `ref`, or
+  settings file. For Codex, when a sync brings new content for a plugin (a new `ref`, or
   `kst sync --update` on a branch that moved), Kasetto re-points or upgrades a git marketplace it
   added to Codex and installs the plugin again
 - **Project scope.** Claude Code applies a project `.claude/settings.json` only after you accept the
@@ -315,7 +324,7 @@ network, so `--locked` only warns. To turn a plugin off for good, remove it from
   `.claude/settings.json`, so with both `claude-code` and `github-copilot` configured it sees the same
   plugin declared twice, with identical entries
 - **First session.** Claude Code and the Copilot CLI install at session start, in the background
-  (Codex installs during the sync instead). The plugin is not in a session that was already open,
+  (Codex and Grok Build install during the sync). The plugin is not in a session that was already open,
   and may not be in the next one until the install finishes: run `/reload-plugins` or restart. A
   headless `claude -p` waits for it with `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1`
 - **Key order.** Kasetto rewrites the settings file with its keys in alphabetical order and two-space
@@ -325,5 +334,6 @@ network, so `--locked` only warns. To turn a plugin off for good, remove it from
   plugins`): a plugin can run hooks and MCP servers, and no provider judges a marketplace plugin.
   They never breach a severity threshold and fail only under `fail-on-unverified`
 - **Silent without a target.** With `plugins:` configured but no plugin target in `agent:`
-  (`claude-code`, `github-copilot`, or `codex` in global scope), sync does nothing for plugins and
-  prints nothing about it; `kst doctor` warns about each configured tool that cannot take them
+  (`claude-code`, `github-copilot`, or `codex` or `grok` in global scope), sync skips the plugin declarations.
+  Project sync reports a warning for Grok Build, and `kst doctor` warns about each configured tool
+  that cannot take plugins
