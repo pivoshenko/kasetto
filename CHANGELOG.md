@@ -2,6 +2,50 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.15.0] - 2026-12-07
+
+### Build
+
+- Add contact email to Cargo.toml author
+- Add contact email to package.json author
+- Drop unused package.json version fields
+- **just**: Trim the justfile to the base recipe set
+- **just**: Scan git history for leaks with betterleaks
+- **site**: Bump fumadocs to 16.19.10
+- Update cargo dependencies
+- **site**: Rename vitest config to mts
+- **site**: Bump site dependencies
+- Update cargo dependencies
+
+### CI/CD
+
+- Add betterleaks secret scan job
+
+### Design
+
+- **assets**: Drop the tagline from the social preview
+
+### Documentation
+
+- **readme**: Shrink the social preview card
+- Tighten prose and fix stale lines in docs
+- Document the audit-leaks recipe
+
+### Features
+
+- **lock**: Pin every asset kind from source as a sync records it
+
+### Miscellaneous
+
+- Match editorconfig blocks to the languages in the repo
+- Track the verify-kasetto project skill
+- Drop incompatible cargo upgrade from the update recipe
+- Align gitignore with github/gitignore templates
+
+### Testing
+
+- **remove**: Cover an add then remove round trip with no sync
+
 ## [3.14.0] - 2026-12-03
 
 ### Bug fixes
@@ -44,6 +88,10 @@ All notable changes to this project will be documented in this file.
 - **sync**: Cover a sync after kst lock repins a marketplace ref
 - **sync**: Cover --locked install and drift for local sources
 - **config**: Cover resolve_scope with an unloadable default config
+
+### Release
+
+- V3.14.0
 
 ## [3.13.3] - 2026-11-28
 
