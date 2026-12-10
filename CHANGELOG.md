@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.16.0] - 2026-12-10
+
+### Bug fixes
+
+- **sync**: Keep grok cleanup in step with other agents
+
+### Documentation
+
+- **verify-kasetto**: Resync the feature map with the live cli
+- **contributors**: Add Grace Mejia
+
+### Features
+
+- **agent**: Add grok support
+
+### Testing
+
+- **sync**: Cover grok cleanup edge cases
+
 ## [3.15.0] - 2026-12-08
 
 ### Build
@@ -48,6 +67,7 @@ All notable changes to this project will be documented in this file.
 
 ### Release
 
+- V3.15.0
 - V3.15.0
 
 ## [3.14.0] - 2026-12-03
