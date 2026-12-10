@@ -5,7 +5,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 ## Baseline Preconditions
 
 - A fresh run from `kst-verify launch <run>` that printed `READY`, and `kst-verify doctor <run>` all `ok`
-- The sandbox `project/kasetto.yaml` is the untouched baseline: `scope: project`, `agent: [claude-code]`, skills, commands, agents, instructions and MCPs from `@sandbox/pack` with `"*"`
+- The sandbox `project/kasetto.yaml` is the untouched baseline: `scope: project`, `agent:` listing only `claude-code` (a block list, not the flow form), skills, commands, agents, instructions and MCPs from `@sandbox/pack` with `"*"`
 - Nothing synced yet: no `project/kasetto.lock`, no `project/.claude/`
 - Fixture names: skill `hello-verify`, command `git:tidy`, subagent `reviewer`, MCP pack `echo.json` (server `echo`), instruction `house-rules`, second-source skill `extra-verify` in `@sandbox/extra`, plugin `greeter` in marketplace `verify-market` at `@sandbox/market`
 

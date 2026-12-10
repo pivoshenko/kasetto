@@ -29,7 +29,7 @@ $H cleanup  <run>                              # delete the sandbox, keep the ev
 
 What `run` enforces, and why:
 
-- `env -i` with only `PATH=<sandbox>/bin:/usr/bin:/bin`, `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `TMPDIR`, `KASETTO_NO_UPDATE_CHECK=1` and `NO_COLOR=1`. This scrubs `KASETTO_CONFIG`, `CODEX_HOME`, forge tokens and any `codex` on the real `PATH`
+- `env -i` with only `PATH=<sandbox>/bin:/usr/bin:/bin`, `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `TMPDIR`, `KASETTO_NO_UPDATE_CHECK=1` and `NO_COLOR=1`. This scrubs `KASETTO_CONFIG`, `CODEX_HOME`, `GROK_HOME`, forge tokens and any `codex` or `grok` on the real `PATH`
 - `KASETTO_NO_UPDATE_CHECK=1` because the update check pings `kasetto.dev/latest`, which is the project's only active-install metric. A verification run must never inflate it
 - The cwd is always inside the sandbox (default `project/`). Project scope roots at the config file's directory, and config discovery tries `./kasetto.yaml` first, so a `kst sync` from the repository root would write the repository's own `.claude/`, `CLAUDE.md` and `.mcp.json`
 - The binary is a copy in `<sandbox>/bin/kst`, and `kst self ...`, `kst update`, `kst uninstall` are refused: they reach GitHub, replace the binary, or delete it
@@ -44,7 +44,7 @@ $H launch r1
 `launch` runs `cargo build --release --bins` when `target/release/kst` is older than anything in `src/`, `Cargo.toml` or `Cargo.lock` (a cold release build takes about 3 minutes), then creates the sandbox at `${KST_VERIFY_ROOT:-$TMPDIR/kst-verify}/<run>` with:
 
 - `home/` - the redirected `HOME` and XDG root. Global-scope installs land here (`home/.claude/skills`, `home/.local/share/kasetto/kasetto.lock`, ...)
-- `project/` - the project root, holding the baseline `kasetto.yaml` (`scope: project`, `agent: [claude-code]`, all five asset kinds from `pack/` with `"*"`)
+- `project/` - the project root, holding the baseline `kasetto.yaml` (`scope: project`, an `agent:` block list holding `- claude-code`, all five asset kinds from `pack/` with `"*"`)
 - `pack/` - fixture source: skill `hello-verify`, command `git:tidy` (`commands/git/tidy.md`), subagent `reviewer`, MCP pack `echo.json` (server `echo`), instruction `house-rules`
 - `extra/` - second fixture source with one skill, `extra-verify`, for add/remove journeys
 - `market/` - fixture plugin marketplace `verify-market` with one plugin, `greeter`
@@ -86,7 +86,7 @@ $H run r1 global-sync --cwd home -- sync --global
 
 To inspect written files, read them directly under the sandbox path printed by `launch` (e.g. `cat <sandbox>/project/.mcp.json`). To change the fixture source between steps (simulating an upstream edit), edit files under `<sandbox>/pack/` with ordinary shell commands. That is the user's source repository, not kasetto state.
 
-Agents other than `claude-code` can be driven by editing `agent:` in `<sandbox>/project/kasetto.yaml`. Their install paths are in `src/model/agent.rs`. The `codex` plugin leg shells out to the `codex` CLI, which is deliberately not on the sandbox `PATH`.
+Agents other than `claude-code` can be driven by editing `agent:` in `<sandbox>/project/kasetto.yaml`. It is a block list, so add a `  - <agent>` line under `  - claude-code`: a substitution aimed at the flow form `agent: [claude-code]` matches nothing and fails silently. Their install paths are in `src/model/agent.rs`. The `codex` and `grok` plugin legs shell out to those tools' CLIs, which are deliberately not on the sandbox `PATH`.
 
 ## Evidence
 

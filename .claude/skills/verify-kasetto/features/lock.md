@@ -30,7 +30,7 @@ Preconditions:
 - **Clean check.** Run `$H run <run> lock-check -- lock --check`. Exit `0`, stdout `Audited 5 items from 1 source ...`
 - **Introduce drift.** Run `$H run <run> add-nosync -- add @sandbox/extra --skill extra-verify --no-sync`. Exit `0`
 - **Drift detected.** Run `$H snapshot <run> pre-check`, `$H run <run> lock-check-drift -- lock --check`, `$H snapshot <run> post-check`, `$H diff <run> pre-check post-check`. Exit `1`, stderr starts with `error: lock is out of date with the config (1 change pending)` followed by `  + <sandbox>/extra::extra-verify`, diff `identical`. `$H run <run> lock-check-json -- lock --check --json` exits `1` with `"check": "drift"`
-- **Locked sync refuses.** Run `$H run <run> sync-locked-drift -- sync --locked`. Exit `1`, report shows `! broken` under `<sandbox>/extra`, stderr names `extra-verify` as `not in the lock`. `project/.claude/skills/extra-verify` does not exist
+- **Locked sync refuses.** Run `$H run <run> sync-locked-drift -- sync --locked`. Exit `1`, report shows `! broken    -` under `<sandbox>/extra` (the leaf names no skill), stderr names `extra-verify` as `not in the lock`. `project/.claude/skills/extra-verify` does not exist
 - **Pin.** Run `$H run <run> lock -- lock`. Exit `0`, `Locked 6 items from 2 sources`, `kasetto.lock` now has `extra-verify`, and `project/.claude/skills/extra-verify` still does not exist (lock installs nothing)
 - **Check passes.** Run `$H run <run> lock-check-pinned -- lock --check`. Exit `0`
 - **Locked sync installs.** Run `$H run <run> sync-locked-pinned -- sync --locked`. Exit `0`, `extra-verify` is reported `updated` and is on disk, and `kasetto.lock` is byte-identical to before the step

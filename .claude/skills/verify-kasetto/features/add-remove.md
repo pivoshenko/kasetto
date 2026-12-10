@@ -39,6 +39,7 @@ Preconditions:
 - Always name the asset (`--skill extra-verify`) so the journey states exactly what it expects to land
 - Blank and comment lines trailing an item belong to what follows it, so `add` inserts above them and `remove` keeps them. A removal that deletes them is a regression. The `# keep me` line at the top of the file sits outside every section and cannot catch this: the Comments inside a section step does
 - `add --dry-run` returns before it checks the named assets exist: `--skill bogus --dry-run` exits `0`. A dry add proves nothing about names
+- The duplicate check runs before the dry-run return, so `add --dry-run` of a source already listed exits `1` too, even with a bogus `--skill`
 - Adding a source that is already listed exits `1` with ``is already in `skills:`; edit it directly or `kst remove` it first``. Run steps in order: re-running an add needs the remove in between
 - `@sandbox` is expanded before kst sees it, so the config and the evidence `.out` files hold the absolute sandbox path. Only the screen copy shows `<sandbox>`
 - `remove` matches the source string exactly. `remove @sandbox/extra/` (trailing slash) exits `1` with ``error: `<path>/` not found in any list``
