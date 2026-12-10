@@ -1796,4 +1796,55 @@ mod tests {
             &["x".into()]
         ));
     }
+    fn grok_inline_cfg(pack: &str, server: &str, url: &str) -> Config {
+        serde_yaml::from_str(&format!(
+            "scope: project\nagent: [claude-code, grok]\nmcps:\n  - name: {pack}\n    servers: {{{server}: {{type: http, url: '{url}'}}}}\n"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn grok_takes_the_new_definition_when_a_server_moves_to_another_pack() {
+        let project = temp_dir("kasetto-grok-moved-pack");
+        fs::create_dir_all(&project).unwrap();
+        let mut lock = LockFile::default();
+        let old = grok_inline_cfg("laptop", "gitea", "https://old.example/mcp");
+        run_sync(&project_ctx(&old, &project), &mut lock);
+
+        let new = grok_inline_cfg("desk", "gitea", "https://new.example/mcp");
+        run_sync(&project_ctx(&new, &project), &mut lock);
+
+        let grok = fs::read_to_string(project.join(".grok/config.toml")).unwrap();
+        assert!(grok.contains("https://new.example/mcp"), "{grok}");
+        assert!(!grok.contains("https://old.example/mcp"), "{grok}");
+        assert!(lock.grok_mcp_servers.contains("gitea"));
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn a_broken_item_outside_mcps_does_not_stop_grok_pruning() {
+        let project = temp_dir("kasetto-grok-prune-broken-elsewhere");
+        fs::create_dir_all(&project).unwrap();
+        let mut lock = LockFile::default();
+        let first = grok_inline_cfg("laptop", "airflow", "https://airflow.example/mcp");
+        run_sync(&project_ctx(&first, &project), &mut lock);
+
+        let next = grok_inline_cfg("other", "gitea", "https://gitea.example/mcp");
+        let mut summary = Summary {
+            broken: 1,
+            ..Summary::default()
+        };
+        sync_mcps(
+            &project_ctx(&next, &project),
+            &mut lock,
+            &mut summary,
+            &mut Vec::new(),
+        )
+        .unwrap();
+
+        let grok = fs::read_to_string(project.join(".grok/config.toml")).unwrap();
+        assert!(!grok.contains("airflow"), "{grok}");
+        assert!(!lock.grok_mcp_servers.contains("airflow"));
+        let _ = fs::remove_dir_all(&project);
+    }
 }

@@ -3568,4 +3568,28 @@ mod tests {
         assert_eq!(lock.assets[&plugin_asset_id(source, "pstack")].hash, "h2");
         let _ = fs::remove_dir_all(&project);
     }
+    #[test]
+    fn a_grok_session_that_cannot_open_fails_its_row_instead_of_the_sync() {
+        let project = temp_dir("kasetto-grok-session-error");
+        let cfg = cfg_with(vec![Agent::Grok], Vec::new());
+        let targets = [PluginTarget::Grok {
+            home: PathBuf::new(),
+        }];
+        let mut summary = Summary::default();
+        let mut actions = Vec::new();
+
+        let result = sync_with(
+            &ctx(&cfg, &project, false, false),
+            &targets,
+            &FakeCodex::new(&project),
+            &mut LockFile::default(),
+            &mut summary,
+            &mut actions,
+        );
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!((summary.failed, summary.broken), (0, 1));
+        assert!(actions.iter().any(|a| a.source.as_deref() == Some("grok")));
+        let _ = fs::remove_dir_all(&project);
+    }
 }
