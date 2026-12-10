@@ -104,6 +104,7 @@ pub(super) fn sync_mcps(
     summary: &mut Summary,
     actions: &mut Vec<Action>,
 ) -> Result<bool> {
+    let broken_before = summary.broken;
     let mcp_settings_list = resolve_mcp_settings_targets(ctx.cfg, ctx.scope, ctx.cfg_dir)?;
     if mcp_settings_list.is_empty() {
         prune_without_targets(ctx, lock, summary, actions);
@@ -284,7 +285,9 @@ pub(super) fn sync_mcps(
         &run.pending,
         &still_declared,
     )?;
-    if run.summary.failed == 0 && run.summary.broken == 0 {
+    // A broken MCP file leaves its names out of `still_declared`, so only a
+    // break in this leg holds back the prune
+    if run.summary.failed == 0 && run.summary.broken == broken_before {
         let desired = if mcp_settings_list
             .iter()
             .any(|t| t.format == McpSettingsFormat::GrokToml)
@@ -1004,12 +1007,17 @@ fn remove_stale(
         candidates,
         |id| {
             if let Some(servers_csv) = servers_by_id.get(id) {
-                for target in mcp_settings_list
-                    .iter()
-                    .filter(|t| t.format != McpSettingsFormat::GrokToml)
-                {
+                for target in mcp_settings_list {
                     for server_name in servers_csv.split(',').filter(|s| !s.is_empty()) {
-                        let _ = remove_mcp_server(server_name, target);
+                        // Grok gives up only the names Kasetto wrote there, so a
+                        // hand-written server of the same name stays
+                        if target.format != McpSettingsFormat::GrokToml {
+                            let _ = remove_mcp_server(server_name, target);
+                        } else if lock.grok_mcp_servers.contains(server_name)
+                            && remove_mcp_server(server_name, target).is_ok()
+                        {
+                            lock.grok_mcp_servers.remove(server_name);
+                        }
                     }
                 }
             }

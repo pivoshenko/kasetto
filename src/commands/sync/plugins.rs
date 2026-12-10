@@ -141,13 +141,20 @@ fn sync_with(
     });
     let grok_only = grok_home.is_some() && targets.len() == 1;
     let grok_runner = grok_home.map(crate::plugins::grok::System);
-    let mut grok = if ctx.dry_run || ctx.locked {
-        None
-    } else {
-        grok_home
-            .zip(grok_runner.as_ref())
-            .map(|(home, runner)| crate::plugins::grok::Session::open(home, runner))
-            .transpose()?
+    let broken_before = summary.broken;
+    let mut grok = match grok_home.zip(grok_runner.as_ref()) {
+        Some((home, runner)) if !ctx.dry_run && !ctx.locked => {
+            match crate::plugins::grok::Session::open(home, runner) {
+                Ok(session) => Some(session),
+                // Broken, not failed: a failure would also hold back the prune
+                // of every other agent's plugins
+                Err(e) => {
+                    broken(summary, actions, "grok", "plugin:grok", e.to_string());
+                    None
+                }
+            }
+        }
+        _ => None,
     };
     let mut blocked_grok = HashSet::new();
     let mut codex = CodexLeg {
@@ -393,7 +400,7 @@ fn sync_with(
 
     if let Some(grok) = &mut grok
         && summary.failed == 0
-        && summary.broken == 0
+        && summary.broken == broken_before
         && let Err(e) = grok.prune(&desired_ids, false)
     {
         fail(summary, actions, "grok", "source_error", e.to_string());
@@ -475,7 +482,7 @@ fn sync_with(
     }
     if let Some(grok) = &mut grok
         && summary.failed == 0
-        && summary.broken == 0
+        && summary.broken == broken_before
         && let Err(e) = grok.prune(&desired_ids, true)
     {
         fail(summary, actions, "grok", "source_error", e.to_string());
