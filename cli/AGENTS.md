@@ -4,11 +4,11 @@
 (`kasetto` and its short alias `kst`, both calling `kasetto::run()`). It is a standalone package with its
 own `Cargo.lock`, toolchain pin, and `target/`.
 
-The recipes in `cli/justfile` run from this folder: `just lint` here, or `just cli::lint` from the root.
-cargo and rustup also run from here, since `rust-toolchain.toml` sits in this folder. A bare module path
-such as `model/types.rs` is under `cli/src/`, a bare file such as `Cargo.toml` is in `cli/`, and a path
-like `site/...` starts at the repo root. The root `AGENTS.md`
-holds the repo map, the docs list, and the rules that cross units.
+`cli/justfile`, cargo, and rustup all resolve from this folder, since `Cargo.toml` and
+`rust-toolchain.toml` sit here. A bare module path such as `model/types.rs` is under `cli/src/`, a bare
+file such as `Cargo.toml` is in `cli/`, and a path like `site/...` starts at the repo root. The root
+`AGENTS.md` holds the repo map, the docs list, and the rules that cross units; setup and the `just`
+recipes are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ## Never
 
@@ -35,18 +35,6 @@ holds the repo map, the docs list, and the rules that cross units.
   tag or SHA); a branch or default ref can change upstream without the URL changing. Its `.complete`
   marker is written last and kept beside `tree/`, never inside it, so it cannot leak into hashed content
 
-## Commands
-
-`just install`, `just lint`, `just test`, `just audit` (cargo-deny), `just format`, and `just update` run
-inside `cli/`. The Rust suite is hermetic - no test issues a network request, so a failure is a real
-failure, not a sandbox artifact.
-
-```bash
-cargo test resolve_config_path                 # by test-name substring
-cargo test --lib commands::sync::skills        # by module path
-cargo test -- --nocapture                      # keep stdout
-```
-
 ## Conventions
 
 - Every module starts with a `//!` doc comment beginning "Module that contains ..." or, for a
@@ -60,7 +48,8 @@ cargo test -- --nocapture                      # keep stdout
   and a `// SAFETY:` comment
 - Tests are inline `#[cfg(test)] mod tests` blocks next to the code they cover - there is no `tests/`
   directory. `fsops::temp_dir` is the shared helper for filesystem tests, and `fsops::set_test_env` /
-  `remove_test_env` the only way a test changes an environment variable.
+  `remove_test_env` the only way a test changes an environment variable. The suite is hermetic - no
+  test issues a network request, so a failure is a real failure, not a sandbox artifact
 - The crate is a single private module tree: everything is `pub(crate)` / `pub(super)`, and `lib.rs`
   exports only `run` and `Result`
 - `run()` returns `ExitCode`, not `Result`, so a failure prints the CLI's own `error:` line instead of

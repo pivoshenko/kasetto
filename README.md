@@ -146,9 +146,7 @@ kst doctor                  # version, paths, last sync status
 | `kst self uninstall`      | Remove installed assets, data, and the binary                                       |
 | `kst completions <shell>` | Emit a shell completion script (`bash`/`zsh`/`fish`/`powershell`)                   |
 
-Most commands accept `--json`, `--color <auto|always|never>`, `-q`/`--quiet` (repeat for stricter
-silence), and `--project | --global`. `--plain` is still accepted as a deprecated alias for `--color
-never`.
+Most commands accept `--json`, `--color <auto|always|never>`, `-q`/`--quiet` (repeat for stricter silence), and `--project | --global`. `--plain` is still accepted as a deprecated alias for `--color never`.
 
 Full flags and examples in the [commands reference](https://kasetto.dev/docs/commands).
 
@@ -297,8 +295,7 @@ Set the `agent` field and Kasetto figures out where to put things.
 
 </details>
 
-Pi's preset syncs skills, prompt templates, `AGENTS.md`, and MCPs (`~/.pi/agent/mcp.json`
-globally, `.pi/mcp.json` per project).
+Pi's preset syncs skills, prompt templates, `AGENTS.md`, and MCPs (`~/.pi/agent/mcp.json` globally, `.pi/mcp.json` per project).
 
 Subagents install into 14 of these agents, in each one's own format; see the [subagents docs](https://kasetto.dev/docs/subagents) for the per-agent table. Plugins are enabled in Claude Code and GitHub Copilot CLI, the two that install marketplace plugins from their settings, and installed in Codex at global scope through its `codex plugin` CLI; see the [plugins docs](https://kasetto.dev/docs/plugins).
 

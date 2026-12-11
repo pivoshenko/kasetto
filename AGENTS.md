@@ -18,15 +18,16 @@ This file holds the map and the rules that cross units.
 - `cli/AGENTS.md` - the crate's rules, conventions, and architecture: sync, plugins, config and scope, the
   lock, sources, transforms, secrets, and the security audit
 - `site/AGENTS.md` - the site's rules and silent failure modes
-- `cli/README.md` and `site/README.md` - how to build, run, and test each unit with `just`
-- `CONTRIBUTING.md` - the full `just` recipe table, the CI and release workflows, tags and units, branch and
-  commit conventions
+- `cli/README.md` and `site/README.md` - what each unit is and how its folder is laid out
+- `CONTRIBUTING.md` - requirements and setup, the `just` command table, branch and commit conventions, and the pull request gate
+- `docs/deployment/ci_cd.md` - the CI, release and deploy workflows, tags and units, changelog generation, and the audit exceptions
 - `site/content/docs/` - the user documentation published at kasetto.dev/docs
 
 ## Never
 
 - Never hand-edit the generated config blocks in `README.md`, the docs, or the site hero.
-  `cli/kasetto.example.yaml` is the single source of truth; run `node scripts/sync-config-example.mjs`, then `just site::format`
+  `cli/kasetto.example.yaml` is the single source of truth and `scripts/sync-config-example.mjs` writes it
+  into them, see `CONTRIBUTING.md`
 - Never bump a version by hand. Releases are `workflow_dispatch`-only and git-cliff resolves each
   unit's version from the commits under its folder, bumps `cli/Cargo.toml` for the CLI, tags, and publishes
 - Never prefix a CLI tag. The CLI tags `v<version>`, because every installed copy reads GitHub's
@@ -43,8 +44,7 @@ This file holds the map and the rules that cross units.
 ## Where the Units Meet
 
 - `scripts/sync-config-example.mjs` writes `cli/kasetto.example.yaml` into `README.md`,
-  `site/content/docs/configuration.mdx`, and the hero in `site/app/components/feature-tabs.tsx`. Run it
-  after editing the example, then `just site::format`; `--check` exits non-zero on drift
+  `site/content/docs/configuration.mdx`, and the hero in `site/app/components/feature-tabs.tsx`
 - `site/lib/changelog.ts` reads the `cli` entries of the root `CHANGELOG.md` from `main` for `/changelog`. It
   depends on the `## [cli <version>] - <date>` heading and the Features, Performance and Bug fixes group names
   in `cliff.toml`, so change those together. Those commit subjects are public copy, with no hand-edit layer
@@ -64,20 +64,7 @@ no-ops when no credentials are present, so previews and local dev still work.
 
 ## Commands
 
-`just` is the task runner, and each unit has its own `justfile`: run `just cli::lint` from the root or
-`just lint` inside `cli/`, and the same for `site`. The root recipes run both units - `just --list`, or the
-recipe table in `CONTRIBUTING.md`, for the full set. `just check` is lint + audit + test over both units,
-and CI runs exactly those recipes (CI CLI runs the `cli::` ones, CI Site the `site::` ones, and CI runs
-`audit-leaks` as the `ci-leaks` job and `audit-workflows` as the `ci-workflows` job through zizmor-action),
-so a green `just check` locally means a green CI. `audit-leaks` (betterleaks over the git history) and
-`audit-workflows` (zizmor over `.github/workflows`, which accepts version-tag refs per
-`.github/zizmor.yaml`) are root recipes of their own beside the units.
-
-Releases: Release CLI (`release-cli.yaml`) and Release Site (`release-site.yaml`) each call the reusable
-`_release-tag.yaml`, which bumps the unit's version, prepends a `[cli <version>]` or `[site <version>]` entry
-to the one root `CHANGELOG.md`, and pushes the release commit and tag. A site release does not deploy:
-Deploy Site (`deploy-site.yaml`) ships a released `site/v<version>` tag, the latest by default, to Vercel
-production. Details in `CONTRIBUTING.md`.
+Requirements, setup, and the `just` recipes are in [`CONTRIBUTING.md`](CONTRIBUTING.md). The CI jobs that run them and the release and deploy workflows are in [`docs/deployment/ci_cd.md`](docs/deployment/ci_cd.md).
 
 ## Conventions
 
