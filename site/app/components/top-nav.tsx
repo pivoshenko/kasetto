@@ -55,6 +55,11 @@ export function TopNav() {
               <GoArrowUpRight className="top-nav-arrow" aria-hidden />
             </Link>
           </li>
+          <li>
+            <Link href="/changelog" className="top-nav-link">
+              Changelog
+            </Link>
+          </li>
         </ul>
 
         <a
@@ -79,6 +84,9 @@ export function TopNav() {
           <ul className="top-nav-menu-panel">
             <li>
               <Link href="/docs">Docs</Link>
+            </li>
+            <li>
+              <Link href="/changelog">Changelog</Link>
             </li>
             <li>
               <a href={REPO_URL} target="_blank" rel="noopener noreferrer">

@@ -24,13 +24,15 @@ Run these inside `site/`, or from the repo root as `just site::<recipe>`. The ro
 
 ## Layout
 
-- `app/` - the routes, components, and styles, including `/install`, `/install.ps1`, `/latest`, and `/stats`
+- `app/` - the routes, components, and styles, including `/changelog`, `/install`, `/install.ps1`, `/latest`, and `/stats`
 - `content/docs/` - the documentation pages, ordered by `content/docs/meta.json`
-- `lib/` - the GitHub, install-script, stats, palette, and brand-mark helpers
+- `lib/` - the GitHub, changelog, install-script, stats, palette, and brand-mark helpers
 
 ## Shipping
 
-Vercel project `kasetto-dev` skips git deploys on `main` (`vercel.json`). The Release Site workflow (`.github/workflows/release-site.yaml`) tags `site/v<version>`, adds a `[site <version>]` entry to the root `CHANGELOG.md`, then creates a GitHub release that is never marked Latest, so installed CLIs never take a site tag for their own. The Deploy Site workflow (`.github/workflows/deploy-site.yaml`) then deploys a released tag, the latest `site/v*` unless given a version, to Vercel production.
+Vercel project `kasetto` skips git deploys on `main` (`vercel.json`). The Release Site workflow (`.github/workflows/release-site.yaml`) tags `site/v<version>`, adds a `[site <version>]` entry to the root `CHANGELOG.md`, then creates a GitHub release that is never marked Latest, so installed CLIs never take a site tag for their own. The Deploy Site workflow (`.github/workflows/deploy-site.yaml`) then deploys a released tag, the latest `site/v*` unless given a version, to Vercel production.
+
+`/changelog` is the exception to tag deploys: it reads the root `CHANGELOG.md` from `main` and revalidates hourly, so a CLI release appears on the page within the hour without a site deploy.
 
 ## Further Reading
 

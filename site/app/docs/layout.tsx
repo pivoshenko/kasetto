@@ -25,8 +25,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       links={[
         {
           text: "Changelog",
-          url: `${REPO_URL}/releases`,
-          external: true,
+          url: "/changelog",
           icon: <GoTag />,
         },
         { text: "GitHub", url: REPO_URL, external: true, icon: <FaGithub /> },

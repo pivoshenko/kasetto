@@ -1326,8 +1326,9 @@
 
 /* == Agent Wall == */
 .lp-wall {
+  --cols: 6;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   gap: 1px;
   list-style: none;
   background: var(--border);
@@ -1378,7 +1379,7 @@
 }
 
 .lp-wall.lp-wall--forges {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  --cols: 4;
   margin-top: clamp(32px, 4vw, 48px);
 }
 
@@ -1416,7 +1417,10 @@
   color: var(--fg-subtle);
 }
 
+/* Spans whatever its row has left, so the roster never ends in empty tracks painted the border
+   color. `--cells` is the agent count, set by the component */
 .lp-wall-cell--ask {
+  grid-column: span calc(var(--cols) - mod(var(--cells), var(--cols)));
   padding: 0;
 }
 
@@ -1707,12 +1711,12 @@
 
 @media (max-width: 1100px) {
   .lp-wall {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    --cols: 4;
   }
 
   /* Six kinds split evenly into two rows rather than four and two */
   .lp-wall.lp-kinds {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --cols: 3;
   }
 }
 
@@ -1760,11 +1764,11 @@
 
 @media (max-width: 760px) {
   .lp-wall {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --cols: 3;
   }
 
   .lp-wall.lp-wall--forges {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --cols: 2;
   }
 }
 
@@ -1845,5 +1849,182 @@
 
   .sy-ln {
     padding-right: 12px;
+  }
+}
+
+/* == Changelog == */
+
+.cl {
+  padding-block: var(--lp-section-pad-top) var(--space-18);
+}
+
+.cl-head {
+  display: grid;
+  gap: var(--space-4);
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid var(--border);
+}
+
+.cl-lede {
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--fg-muted);
+}
+
+.cl-lede code,
+.cl-scope {
+  font-size: 0.86em;
+  color: var(--fg);
+  background: var(--bg-raise);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+.cl-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* Version and date pin beside their notes while a long release scrolls past */
+.cl-release {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: var(--space-8);
+  padding-block: var(--space-10);
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 72px;
+}
+
+.cl-meta {
+  position: sticky;
+  top: 88px;
+  align-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.cl-version {
+  flex-basis: 100%;
+  font-size: var(--fs-xl);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+}
+
+.cl-version a {
+  color: var(--fg);
+}
+
+.cl-version a:hover {
+  color: var(--accent);
+}
+
+.cl-date {
+  font-size: var(--fs-sm);
+  color: var(--fg-subtle);
+}
+
+.cl-latest {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+.cl-tag {
+  flex-basis: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.cl-tag:hover {
+  color: var(--accent);
+}
+
+.cl-notes {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.cl-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.cl-kind {
+  --kind: var(--fg-muted);
+  flex: none;
+  min-width: 88px;
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--kind) 40%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--kind) 8%, transparent);
+  color: var(--kind);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-wide);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.cl-kind[data-kind="new"] {
+  --kind: var(--success);
+}
+
+.cl-kind[data-kind="improved"] {
+  --kind: var(--info);
+}
+
+.cl-kind[data-kind="fixed"] {
+  --kind: var(--accent-3);
+}
+
+.cl-text {
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  color: var(--fg);
+}
+
+.cl-scope {
+  margin-right: var(--space-2);
+  color: var(--fg-muted);
+}
+
+@media (max-width: 760px) {
+  .cl-release {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    padding-block: var(--space-8);
+  }
+
+  .cl-meta {
+    position: static;
+  }
+
+  .cl-version,
+  .cl-tag {
+    flex-basis: auto;
+  }
+
+  .cl-note {
+    gap: var(--space-3);
+  }
+
+  .cl-kind {
+    min-width: 72px;
   }
 }

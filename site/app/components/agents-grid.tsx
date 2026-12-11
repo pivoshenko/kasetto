@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { GoArrowRight, GoPlus } from "react-icons/go";
 import { AgentIcon } from "./landing/agent-icon";
 
@@ -30,7 +31,7 @@ export const AGENTS = [
 
 export function AgentsGrid() {
   return (
-    <ul className="lp-wall">
+    <ul className="lp-wall" style={{ "--cells": AGENTS.length } as CSSProperties}>
       {AGENTS.map((agent) => (
         <li key={agent.value} className="lp-wall-cell">
           <AgentIcon preset={agent.value} name={agent.name} className="lp-wall-icon" />

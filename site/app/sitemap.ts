@@ -11,5 +11,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: page.url === "/docs" ? 0.9 : 0.7,
   }));
 
-  return [{ url: SITE_URL, changeFrequency: "weekly" as const, priority: 1 }, ...docs];
+  return [
+    { url: SITE_URL, changeFrequency: "weekly" as const, priority: 1 },
+    ...docs,
+    { url: `${SITE_URL}/changelog`, changeFrequency: "weekly" as const, priority: 0.5 },
+  ];
 }

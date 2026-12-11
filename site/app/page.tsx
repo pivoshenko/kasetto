@@ -59,7 +59,7 @@ const FOOTER = [
     title: "Project",
     links: [
       { label: "Repository", href: REPO },
-      { label: "Releases", href: `${REPO}/releases` },
+      { label: "Changelog", href: "/changelog" },
       { label: "Issues", href: `${REPO}/issues` },
       { label: "Contributing", href: `${REPO}/blob/main/CONTRIBUTING.md` },
     ],

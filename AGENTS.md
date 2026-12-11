@@ -45,6 +45,9 @@ This file holds the map and the rules that cross units.
 - `scripts/sync-config-example.mjs` writes `cli/kasetto.example.yaml` into `README.md`,
   `site/content/docs/configuration.mdx`, and the hero in `site/app/components/feature-tabs.tsx`. Run it
   after editing the example, then `just site::format`; `--check` exits non-zero on drift
+- `site/lib/changelog.ts` reads the `cli` entries of the root `CHANGELOG.md` from `main` for `/changelog`. It
+  depends on the `## [cli <version>] - <date>` heading and the Features, Performance and Bug fixes group names
+  in `cliff.toml`, so change those together. Those commit subjects are public copy, with no hand-edit layer
 - The site's terminal mockups paint with the CLI's color roles from `cli/src/colors.rs`, mirrored by `cli`
   in `site/lib/palette.ts` and the CLI tokens in `site/app/styles/tokens.css`
 - The agent roster, the subcommand list, and each asset kind's behavior are mirrored by hand in the README
