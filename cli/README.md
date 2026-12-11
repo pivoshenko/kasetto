@@ -32,7 +32,7 @@ The build lands in `target/`. The suite is hermetic: no test issues a network re
 
 ## Shipping
 
-The Release CLI workflow (`.github/workflows/release.yaml`) tags `v<version>` with no unit prefix, writes the version into `Cargo.toml` and `Cargo.lock`, adds a `[cli <version>]` entry to the root `CHANGELOG.md`, then builds six targets, creates the GitHub release marked Latest, publishes to crates.io, and updates the Homebrew tap and the Scoop bucket. The version is never bumped by hand.
+The Release CLI workflow (`.github/workflows/release-cli.yaml`) tags `v<version>` with no unit prefix, writes the version into `Cargo.toml` and `Cargo.lock`, adds a `[cli <version>]` entry to the root `CHANGELOG.md`, then builds six targets, creates the GitHub release marked Latest, publishes to crates.io, and updates the Homebrew tap and the Scoop bucket. The version is never bumped by hand.
 
 ## Further Reading
 

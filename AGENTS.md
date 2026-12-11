@@ -35,7 +35,7 @@ This file holds the map and the rules that cross units.
   URLs are built on `v<version>`
 - Never mark a site release Latest. Release Site passes `--latest=false`; a Latest `site/v<version>`
   would hand that tag to every installed CLI
-- Never rename `.github/workflows/release.yaml`. crates.io trusted publishing is registered against that
+- Never rename `.github/workflows/release-cli.yaml`. crates.io trusted publishing is registered against that
   file, so a rename needs the trusted publisher updated on crates.io first
 - Never move `scripts/install.sh` or `scripts/install.ps1`. `site/lib/install-script.ts` proxies their raw
   `main` URL, and the docs and the scripts' own headers publish it
@@ -70,9 +70,11 @@ so a green `just check` locally means a green CI. `audit-leaks` (betterleaks ove
 `audit-workflows` (zizmor over `.github/workflows`, which accepts version-tag refs per
 `.github/zizmor.yaml`) are root recipes of their own beside the units.
 
-Releases: Release CLI (`release.yaml`) and Release Site (`release-site.yaml`) each call the reusable
-`release-tag.yaml`, which bumps the unit's version, prepends a `[cli <version>]` or `[site <version>]` entry
-to the one root `CHANGELOG.md`, and pushes the release commit and tag. Details in `CONTRIBUTING.md`.
+Releases: Release CLI (`release-cli.yaml`) and Release Site (`release-site.yaml`) each call the reusable
+`_release-tag.yaml`, which bumps the unit's version, prepends a `[cli <version>]` or `[site <version>]` entry
+to the one root `CHANGELOG.md`, and pushes the release commit and tag. A site release does not deploy:
+Deploy Site (`deploy-site.yaml`) ships a released `site/v<version>` tag, the latest by default, to Vercel
+production. Details in `CONTRIBUTING.md`.
 
 ## Conventions
 

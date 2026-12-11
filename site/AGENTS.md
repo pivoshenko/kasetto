@@ -2,8 +2,8 @@
 
 `site/` is kasetto.dev: the landing page and the documentation, a Next.js App Router site on React 19 with
 fumadocs, served by Vercel project `kasetto-dev`. Vercel skips git deploys on `main` (`vercel.json`), so the
-Release Site workflow is what deploys it to production. Its Node.js version is pinned in `site/.node-version`
-and its pnpm version in `package.json`.
+Deploy Site workflow, run by hand on a released `site/v*` tag, is what deploys it to production. Its
+Node.js version is pinned in `site/.node-version` and its pnpm version in `package.json`.
 
 Paths here start at the repo root, except `public/` and `mdx-components.tsx`, which sit in `site/`. The
 recipes in `site/justfile` run from this folder: `just lint` here, or `just site::lint` from the root. The root `AGENTS.md` holds the repo map, the docs list, and the rules that

@@ -30,7 +30,7 @@ Run these inside `site/`, or from the repo root as `just site::<recipe>`. The ro
 
 ## Shipping
 
-Vercel project `kasetto-dev` skips git deploys on `main` (`vercel.json`). The Release Site workflow (`.github/workflows/release-site.yaml`) tags `site/v<version>`, adds a `[site <version>]` entry to the root `CHANGELOG.md`, deploys the tagged commit to Vercel production, then creates a GitHub release that is never marked Latest, so installed CLIs never take a site tag for their own.
+Vercel project `kasetto-dev` skips git deploys on `main` (`vercel.json`). The Release Site workflow (`.github/workflows/release-site.yaml`) tags `site/v<version>`, adds a `[site <version>]` entry to the root `CHANGELOG.md`, then creates a GitHub release that is never marked Latest, so installed CLIs never take a site tag for their own. The Deploy Site workflow (`.github/workflows/deploy-site.yaml`) then deploys a released tag, the latest `site/v*` unless given a version, to Vercel production.
 
 ## Further Reading
 
