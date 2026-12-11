@@ -1,0 +1,58 @@
+name: CI Site
+
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - justfile
+      - .github/workflows/ci-site.yaml
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - justfile
+      - .github/workflows/ci-site.yaml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci-site:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: site/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: site/.node-version
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: just site::install
+
+      - name: Run linters
+        run: just site::lint
+
+      - name: Run audit
+        run: just site::audit
+
+      - name: Run tests
+        run: just site::test

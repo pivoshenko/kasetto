@@ -1,0 +1,68 @@
+name: CI CLI
+
+on:
+  pull_request:
+    paths:
+      - "cli/**"
+      - justfile
+      - .github/workflows/ci-cli.yaml
+  push:
+    branches: [main]
+    paths:
+      - "cli/**"
+      - justfile
+      - .github/workflows/ci-cli.yaml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci-cli:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15, windows-2025]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: rustfmt,clippy
+
+      - name: Install cargo-deny
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli
+
+      - name: Install dependencies
+        run: just cli::install
+
+      - name: Run linters
+        run: just cli::lint
+
+      - name: Run audit
+        if: runner.os == 'Linux'
+        run: just cli::audit
+
+      - name: Run tests
+        run: just cli::test
