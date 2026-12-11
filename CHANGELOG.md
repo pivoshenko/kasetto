@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [3.16.0] - 2026-12-10
+## [cli 3.16.0] - 2026-12-10
 
 ### Bug fixes
 
@@ -21,19 +21,14 @@ All notable changes to this project will be documented in this file.
 
 - **sync**: Cover grok cleanup edge cases
 
-## [3.15.0] - 2026-12-08
+## [cli 3.15.0] - 2026-12-08
 
 ### Build
 
 - Add contact email to Cargo.toml author
-- Add contact email to package.json author
-- Drop unused package.json version fields
 - **just**: Trim the justfile to the base recipe set
 - **just**: Scan git history for leaks with betterleaks
-- **site**: Bump fumadocs to 16.19.10
 - Update cargo dependencies
-- **site**: Rename vitest config to mts
-- **site**: Bump site dependencies
 - Update cargo dependencies
 
 ### CI/CD
@@ -65,12 +60,7 @@ All notable changes to this project will be documented in this file.
 
 - **remove**: Cover an add then remove round trip with no sync
 
-### Release
-
-- V3.15.0
-- V3.15.0
-
-## [3.14.0] - 2026-12-03
+## [cli 3.14.0] - 2026-12-03
 
 ### Bug fixes
 
@@ -88,7 +78,6 @@ All notable changes to this project will be documented in this file.
 
 ### Documentation
 
-- **plugins**: Qualify codex ownership, upgrades and locked runs
 - **plugins**: Document codex as a plugin target
 
 ### Features
@@ -96,11 +85,6 @@ All notable changes to this project will be documented in this file.
 - **doctor**: Treat codex as a global plugin target and check its drift
 - **clean**: Uninstall codex plugins and marketplaces kasetto added
 - **sync**: Install plugins in codex through its cli
-- **site**: Add daily and weekly series to stats endpoint
-
-### Performance
-
-- **site**: Cache stats reads for an hour
 
 ### Refactor
 
@@ -113,20 +97,11 @@ All notable changes to this project will be documented in this file.
 - **sync**: Cover --locked install and drift for local sources
 - **config**: Cover resolve_scope with an unloadable default config
 
-### Release
-
-- V3.14.0
-
-## [3.13.3] - 2026-11-28
-
-### Bug fixes
-
-- **site**: Trust vercel client ip header for stats
+## [cli 3.13.3] - 2026-11-28
 
 ### Build
 
 - **just**: Audit the whole repository with zizmor
-- **site**: Upgrade to next 16, fumadocs 16 and tailwind 4
 - **just**: Add audit, refresh and site test recipes
 - Add cargo-deny policy
 - **deps**: Bump rust dependencies
@@ -146,16 +121,7 @@ All notable changes to this project will be documented in this file.
 
 - **skills**: Remove kst-ai-assets-usage skill
 
-### Testing
-
-- **site**: Add vitest suite
-
-### Release
-
-- V3.13.3
-- V3.13.2
-
-## [3.13.1] - 2026-11-20
+## [cli 3.13.1] - 2026-11-20
 
 ### Build
 
@@ -166,19 +132,13 @@ All notable changes to this project will be documented in this file.
 
 - Always run every part and standardize the release
 
-### Release
-
-- V3.13.1
-
-## [3.13.0] - 2026-11-15
+## [cli 3.13.0] - 2026-11-15
 
 ### Bug fixes
 
 - **subagents**: Warn on lost tool arguments and refetch refs kst lock moved
 - **sync**: Keep plugin ownership safe across renames, bad input, and failed edits
 - **justfile**: Build the site before run-prod-server
-- **site**: Hide the ribbon's see-all link on narrow screens
-- **site**: Tidy the landing on phone widths
 
 ### Build
 
@@ -193,37 +153,21 @@ All notable changes to this project will be documented in this file.
 - Say run-prod-server builds the site first
 - Describe the standardized recipes
 - Say commands rather than slash commands
-- **site**: Drop the site-wide meta description
-- **site**: Shorten the meta description
 
 ### Features
 
 - **site**: Retheme on the pivoshenko palette with the README wordmark hero
 - **sync**: Add subagents and Claude Code plugins
 
-### Miscellaneous
-
-- **site**: Format the jump nav mask
-
 ### Testing
 
 - **plugins**: Normalize the expected local marketplace path like the source
 - **plugins**: Compare the local marketplace path with the platform separator
 
-### Release
-
-- V3.13.0
-
-## [3.12.0] - 2026-10-28
+## [cli 3.12.0] - 2026-10-28
 
 ### Bug fixes
 
-- **site**: Keep the production opengraph image
-- **site**: Allow eval under the csp in development so client bundles load
-- **site**: Close the gap between the docs link and the nav rule
-- **site**: Centre the nav rule, tighten heading word gaps, ground the cassette shadow
-- **site**: Derive the docs-domain redirects from meta.json
-- **site**: Refuse to proxy a failed install script download
 - **audit**: Address review findings
 - **audit**: Keep resolved secrets out of package lookups
 
@@ -234,60 +178,16 @@ All notable changes to this project will be documented in this file.
 
 ### Features
 
-- **site**: Rewrite the landing copy in plainer prose
-- **site**: Title the audit section as a security and audit layer
-- **site**: Retitle the audit and lock sections in plainer words
-- **site**: Retitle the secrets pane and drop its tag
-- **site**: Rule the docs link off from the repository block
-- **site**: Set the jump links apart from the agent ribbon
-- **site**: Move the docs link to the right of the nav
-- **site**: Send a content security policy
-- **site**: Keep the hero tagline on one line
-- **site**: Print MCPs on the cassette label
-- **site**: Set the jump links in title case with ampersands
-- **site**: Separate the jump links with vertical rules
-- **site**: Retitle the lock section around reproducibility
-- **site**: Retitle the sources section
-- **site**: Put audit before lock and name the jump links in full
-- **site**: Lay the vault roster out in two columns
-- **site**: Drop the CLI label from the vault roster
-- **site**: Enlarge the vault roster and move secrets under the forge section
-- **site**: Quiet the asset-kinds band to a dark pane with a label stripe
-- **site**: Print the asset kinds on a cassette-label band
-- **site**: Set asset kinds as an open legend row above the forge wall
-- **site**: Present asset kinds as plain cells without paths
-- **site**: Center the section jump links
-- **site**: Bring back the agent ribbon and add section jump links
-- **site**: Match hero buttons and pane heights, label private tokens and installers
-- **site**: Align the install section and pane heights with the feature rows
-- **site**: Pair the config with the sync terminal and group assets with forges
-- **site**: Pair each landing feature with a second visual, drop the bullets
-- **site**: Rework the landing with audit, secrets, and source walls
 - **site**: Rebrand the site around the cassette mark
-- **site**: Add security audit to the feature list
 - **audit**: Add deps.dev health signals for mcp packages
 - **audit**: Audit installed skills and mcp servers
 
-### Performance
-
-- **site**: Drop the unused archivo font and its stretch token
-
-### Refactor
-
-- **site**: Drop comments that restate the code
-- **site**: Share one github client, stream nav stats, use next/link
-
-### Release
-
-- V3.12.0
-
-## [3.11.0] - 2026-10-15
+## [cli 3.11.0] - 2026-10-15
 
 ### Bug fixes
 
 - **stats**: Count weekly uniques with a week-stamped digest
 - **update-check**: Honor the opt-out for an already-cached notice
-- **stats**: Report an unreachable store as 503 instead of 500
 
 ### CI/CD
 
@@ -307,14 +207,9 @@ All notable changes to this project will be documented in this file.
 
 ### Style
 
-- **site**: Sort imports
 - Apply just format
 
-### Release
-
-- V3.11.0
-
-## [3.10.2] - 2026-10-15
+## [cli 3.10.2] - 2026-10-15
 
 ### Bug fixes
 
@@ -322,11 +217,7 @@ All notable changes to this project will be documented in this file.
 - **sync**: Prune servers dropped from an mcp pack
 - **http**: Trust the system CA store for TLS-intercepting proxies
 
-### Release
-
-- V3.10.2
-
-## [3.10.1] - 2026-10-15
+## [cli 3.10.1] - 2026-10-15
 
 ### Features
 
@@ -337,11 +228,7 @@ All notable changes to this project will be documented in this file.
 
 - **source**: Trim self-hosted gitea coverage to what the prefix rule changes
 
-### Release
-
-- V3.10.1
-
-## [3.10.0] - 2026-10-07
+## [cli 3.10.0] - 2026-10-07
 
 ### Documentation
 
@@ -352,15 +239,7 @@ All notable changes to this project will be documented in this file.
 - **lock**: Pin inline MCP entries
 - **mcps**: Support inline MCP server definitions
 
-### Style
-
-- **site**: Widen docs article column to 1120px
-
-### Release
-
-- V3.10.0
-
-## [3.9.2] - 2026-09-29
+## [cli 3.9.2] - 2026-09-29
 
 ### Bug fixes
 
@@ -379,11 +258,7 @@ All notable changes to this project will be documented in this file.
 
 - **sync**: Add --update-local to re-resolve local-path sources
 
-### Release
-
-- V3.9.2
-
-## [3.9.1] - 2026-09-28
+## [cli 3.9.1] - 2026-09-28
 
 ### Bug fixes
 
@@ -400,11 +275,7 @@ All notable changes to this project will be documented in this file.
 
 - **justfile**: Drop the .no-tests sentinel from test-rs
 
-### Release
-
-- V3.9.1
-
-## [3.9.0] - 2026-09-20
+## [cli 3.9.0] - 2026-09-20
 
 ### Build
 
@@ -442,11 +313,7 @@ All notable changes to this project will be documented in this file.
 - **skills**: Rename kst-usage to kst-ai-assets-usage
 - **justfile**: Standardize recipe names and ordering
 
-### Release
-
-- V3.9.0
-
-## [3.8.0] - 2026-08-25
+## [cli 3.8.0] - 2026-08-25
 
 ### Bug fixes
 
@@ -454,7 +321,6 @@ All notable changes to this project will be documented in this file.
 
 ### Design
 
-- **site**: Match the og image to the tiled wordmark
 - **readme**: Tile the wordmark blocks on the social preview
 
 ### Features
@@ -469,11 +335,7 @@ All notable changes to this project will be documented in this file.
 
 - **mcps**: Cover pi-only cleanup transition
 
-### Release
-
-- V3.8.0
-
-## [3.7.1] - 2026-08-21
+## [cli 3.7.1] - 2026-08-21
 
 ### Design
 
@@ -483,7 +345,6 @@ All notable changes to this project will be documented in this file.
 - **readme**: Drop the card background so it takes the github theme
 - **site**: Square off the card frame corners
 - **site**: Draw the card frame solid at 4px
-- **site**: Match the og image to the social preview card
 
 ### Documentation
 
@@ -498,11 +359,7 @@ All notable changes to this project will be documented in this file.
 - **assets**: Match the rasterized card to its source name
 - **assets**: Name the social preview twins dark and light
 
-### Release
-
-- V3.7.1
-
-## [3.7.0] - 2026-08-16
+## [cli 3.7.0] - 2026-08-16
 
 ### Bug fixes
 
@@ -514,25 +371,10 @@ All notable changes to this project will be documented in this file.
 - **cli**: Render errors in the CLI's own palette and grammar
 - **cli**: Name the relative sub-dir in source sub-dir errors
 - **ui**: Align tree columns and keep right-column gutters
-- **site**: Redirect the whole docs host to the canonical apex
-- **site**: Restore og:image and per-page twitter cards on docs pages
-- **site**: Stop the hero terminal from reflowing the page
-- **site**: Use canonical www host in metadata and llms.txt
-- **ci**: Ignore unfixable image-size advisories in pnpm audit
-
-### Build
-
-- **site**: Override nanoid to a patched version
 
 ### Design
 
 - **cli**: Move sync status labels left of the asset name
-- **site**: Align table and block spacing with the prose rhythm
-- **site**: Drive docs page spacing from the layout gap
-- **site**: Tighten docs leading and page-action spacing
-- **site**: Tighten vertical rhythm across docs prose
-- **site**: Tighten spacing below docs headings
-- **site**: Tighten the gap under the docs page description
 
 ### Documentation
 
@@ -557,19 +399,9 @@ All notable changes to this project will be documented in this file.
 ### Miscellaneous
 
 - Ignore the local kasetto.yaml
-- **site**: Match the biome schema to the pinned CLI version
-- Use apex url for the author blog link
 - **deps**: Update locked dependencies
 - Update dependencies (cargo update, pnpm update)
 - Update dependencies and migrate biome config
-
-### Performance
-
-- **site**: Bundle subsetted fonts for the og image
-
-### Refactor
-
-- **site**: Drop the cassette etymology line from the hero
 
 ### Style
 
@@ -578,17 +410,12 @@ All notable changes to this project will be documented in this file.
 - **cli**: Grey the doctor panel values
 - **cli**: One space between a label and its trailing value
 - **cli**: Give every command the same section and row grammar
-- **site**: Drop explanatory comments from the seo changes
 
 ### Testing
 
 - **commands**: Drop redundant cleanup comment
 
-### Release
-
-- V3.7.0
-
-## [3.6.2] - 2026-08-04
+## [cli 3.6.2] - 2026-08-04
 
 ### Bug fixes
 
@@ -604,21 +431,14 @@ All notable changes to this project will be documented in this file.
 
 - Use plain ASCII punctuation in README, docs, and site copy
 
-### Release
-
-- V3.6.2
-
-## [3.6.1] - 2026-08-04
+## [cli 3.6.1] - 2026-08-04
 
 ### Bug fixes
 
 - **cli**: Align short about line with the actual scope
-- **site**: Add titles to svg assets for accessibility
-- **site**: Derive agents-grid preset count from list length
 
 ### Build
 
-- **deps**: Override sharp to >=0.35.0 for libvips advisory
 - **deps**: Update dependencies
 - **deps**: Update dependencies
 
@@ -626,11 +446,7 @@ All notable changes to this project will be documented in this file.
 
 - Add editorconfig
 
-### Release
-
-- V3.6.1
-
-## [3.6.0] - 2026-07-17
+## [cli 3.6.0] - 2026-07-17
 
 ### Build
 
@@ -640,11 +456,7 @@ All notable changes to this project will be documented in this file.
 
 - Add zcode agent preset
 
-### Release
-
-- V3.6.0
-
-## [3.5.0] - 2026-06-28
+## [cli 3.5.0] - 2026-06-28
 
 ### Bug fixes
 
@@ -657,8 +469,6 @@ All notable changes to this project will be documented in this file.
 
 - **readme**: List secret managers and broaden positioning
 - **lock**: Note the comma-in-path limitation of the destination CSV
-- **secrets**: Drop stale provider count in tagged-form intro
-- **site**: Tighten feature-tab copy
 - **secrets**: Document #json-key for gcp and az
 - **secrets**: Document aws, gcp, az, pass, and keychain sources
 - **secrets**: Flag that rotation requires --update
@@ -671,7 +481,6 @@ All notable changes to this project will be documented in this file.
 
 - **doctor**: Report untracked entries in managed install paths
 - **secrets**: Support #json-key extraction for gcp and az
-- **site**: Add secret-sources cards to the homepage
 - **secrets**: Add aws, gcp, az, pass, and keychain sources
 - **secrets**: Harden injection per design review
 - **secrets**: Resolve ${kst:kp:…} via the KeePassXC CLI
@@ -683,8 +492,6 @@ All notable changes to this project will be documented in this file.
 
 - Dedup path-set helpers and share MCP JSON object parsing
 - **secrets**: Derive vault_path_field from split_field
-- **site**: Drop the secret-cards header bar
-- **site**: Drop redundant CLI label from secret cards, move above example
 - **sync**: Extract classify_mcp_file from sync_mcps
 - **sync**: Bundle per-skill install args into SkillJob
 
@@ -693,11 +500,7 @@ All notable changes to this project will be documented in this file.
 - Normalize unicode ellipsis to ASCII ... across docs, comments, and CLI help
 - Collapse single-line use import in sync/skills
 
-### Release
-
-- V3.5.0
-
-## [3.4.0] - 2026-06-21
+## [cli 3.4.0] - 2026-06-21
 
 ### Bug fixes
 
@@ -710,10 +513,6 @@ All notable changes to this project will be documented in this file.
 - Correct inaccuracies found in a full docs audit
 - Document source cache, sparse extraction, parallel fetch
 
-### Features
-
-- **site**: Add security headers, Analytics and Speed Insights
-
 ### Performance
 
 - Sparse-extract sub-dir sources and stream archive bodies
@@ -724,26 +523,17 @@ All notable changes to this project will be documented in this file.
 
 - Add hyperfine cold-sync benchmark
 
-### Release
-
-- V3.4.0
-
-## [3.3.1] - 2026-06-18
+## [cli 3.3.1] - 2026-06-18
 
 ### Bug fixes
 
 - **instructions**: Honor sub-dir, prune targetless reconfig, normalize extension names
 
-### Release
-
-- V3.3.1
-
-## [3.3.0] - 2026-06-18
+## [cli 3.3.0] - 2026-06-18
 
 ### Bug fixes
 
 - **site**: Align demo status column for longer instruction slugs
-- **site**: Override js-yaml and dompurify to patch transitive vulns
 
 ### Documentation
 
@@ -759,11 +549,7 @@ All notable changes to this project will be documented in this file.
 
 - Rename rules asset kind to instructions
 
-### Release
-
-- V3.3.0
-
-## [3.2.0] - 2026-06-12
+## [cli 3.2.0] - 2026-06-12
 
 ### Bug fixes
 
@@ -799,11 +585,7 @@ All notable changes to this project will be documented in this file.
 
 - Share one race-free temp_dir helper across modules
 
-### Release
-
-- V3.2.0
-
-## [3.1.0] - 2026-06-04
+## [cli 3.1.0] - 2026-06-04
 
 ### Bug fixes
 
@@ -840,17 +622,12 @@ All notable changes to this project will be documented in this file.
 - **commands**: Guard add --locked + split add/remove into separate demo screens
 - **commands**: Cargo/uv-style flags on add/remove/lock + two-scene demo
 - **commands**: Add cargo/uv-style add, remove, and lock subcommands
-- **site**: Show latest release next to stars and refresh og image
 
 ### Reverts
 
 - **readme**: Drop two-column demo layout, restore single column
 
-### Release
-
-- V3.1.0
-
-## [3.0.0] - 2026-06-01
+## [cli 3.0.0] - 2026-06-01
 
 ### Bug fixes
 
@@ -865,17 +642,11 @@ All notable changes to this project will be documented in this file.
 
 ### CI/CD
 
-- **site**: Pin postcss>=8.5.10 to clear GHSA-qx2v-qp2m-jg93
-- **site**: AllowBuilds true for esbuild and sharp
-- **site**: Allowlist build scripts via pnpm-workspace.yaml
 - Point pnpm/action-setup at site/package.json
-- **site**: Declare packageManager and node engine in site package.json
 - Split workflow into rs and next jobs with audit
 
 ### Documentation
 
-- **site**: Mirror sync -v run-length grouping in hero terminal
-- **site**: Align hero terminal with new uv-style sync output
 - Align with cargo + uv CLI-only direction
 - Sync CLAUDE.md with justfile and ci updates
 - **github**: Simplify pull request template
@@ -884,7 +655,6 @@ All notable changes to this project will be documented in this file.
 
 ### Features
 
-- **site**: Replace fumadocs callout with kasetto-styled component
 - **ui**: Add eprint_warn and eprint_error stderr prefixes
 - **sync**: Plumb -v / -vv verbosity levels through sync
 - **ui**: Add tip: prefix helper and use in empty kst list
@@ -892,21 +662,16 @@ All notable changes to this project will be documented in this file.
 - **sync**: Uv-style past-tense summary with elapsed timing
 - **cli**: Count-action -q and -v for verbosity granularity
 - **config**: Prefer local kasetto.yaml over preferences source
-- **site**: Expand opengraph and twitter metadata
 - **sync**: Make kasetto.lock authoritative with --update and --locked
 - **lock**: Make kasetto.lock portable and commit-friendly
 
 ### Miscellaneous
 
-- **site**: Reformat chip strip after fragment removal
 - **github**: Remove issue templates
-- **site**: Rename package to kasetto 1.0.0 and bump biome
 - **justfile**: Rename site recipes to next and add install/audit
 
 ### Refactor
 
-- **site**: Align palette and hero terminal mock with CLI
-- **site**: Drop theme toggle, commit to dark-only
 - **cli**: Unify section header grammar across commands
 - **src**: Consolidate sync cleanup, split fsops, drop dead code
 - **cli**: Reduce palette to 7 semantic roles, standardize verb headers
@@ -928,48 +693,26 @@ All notable changes to this project will be documented in this file.
 - Apply formatter to sync modules
 - Tighten clippy lints, drop dead code, document internals
 
-### Release
-
-- V3.0.0
-
-## [2.12.0] - 2026-05-25
-
-### Bug fixes
-
-- **site**: Move pnpm onlyBuiltDependencies to workspace file
+## [cli 2.12.0] - 2026-05-25
 
 ### Build
 
-- **deps**: Add next-themes
 - **deps**: Update dependencies
 
 ### Documentation
 
 - Use namespaced command names in config examples
-- **site**: Rework feature cards, hero, and agent order
 - Refine copy, terminology, and accuracy
-- **site**: Surface slash commands as third asset kind
-- **site**: Move backlinklog badge under footer social icons
-- **site**: Add backlinklog badge to footer
 - Reorder readme badges
 - Add backlinklog badge and tweak rust badge color
 - Describe github workflows in CLAUDE.md
 
 ### Features
 
-- **site**: Add light theme with toggle
 - **site**: Add single-source config example sync
 - **sync**: Add slash commands as third asset kind
 
-### Refactor
-
-- **site**: Sort imports
-
-### Release
-
-- V2.12.0
-
-## [2.11.0] - 2026-05-19
+## [cli 2.11.0] - 2026-05-19
 
 ### Features
 
@@ -979,11 +722,7 @@ All notable changes to this project will be documented in this file.
 
 - **tui**: Redraw home and list browser on events only
 
-### Release
-
-- V2.11.0
-
-## [2.10.0] - 2026-05-18
+## [cli 2.10.0] - 2026-05-18
 
 ### Bug fixes
 
@@ -995,27 +734,11 @@ All notable changes to this project will be documented in this file.
 - Streamline README install and getting started
 - Simplify README for landing-page shape
 
-### Features
-
-- **site**: Align OG image with brand title and description
-- **site**: Refine link preview metadata and OG image typography
-- **site**: Add personal blog link to footer socials
-- **site**: Show favicon mark in top nav
-
 ### Refactor
 
 - **list**: Inline tab counts and drop separate header row
-- **site**: Reorder footer socials and use globe icon
 
-### Style
-
-- **site**: Polish demo snippet, footer, and docs background
-
-### Release
-
-- V2.10.0
-
-## [2.9.1] - 2026-05-12
+## [cli 2.9.1] - 2026-05-12
 
 ### Bug fixes
 
@@ -1030,7 +753,6 @@ All notable changes to this project will be documented in this file.
 ### Miscellaneous
 
 - **tests**: Silence field-reassign and useless-vec clippy lints
-- **site**: Bump biome schema to 2.4.14
 - **brand**: Recolor logo Japanese subtitle to amber
 - Update name of demo scripts
 - **brand**: Align visual identity with cassette DNA
@@ -1044,25 +766,13 @@ All notable changes to this project will be documented in this file.
 - **tui**: Drop unused crossterm SUCCESS and WARNING consts
 - **tui**: Migrate palette to brand RGB and add Side B accent
 
-### Style
-
-- **site**: Swap Side B accent from rust to amber
-
-### Release
-
-- V2.9.1
-
-## [2.9.0] - 2026-05-10
+## [cli 2.9.0] - 2026-05-10
 
 ### Features
 
 - **cli**: Notify when a new version is released
 
-### Release
-
-- V2.9.0
-
-## [2.8.1] - 2026-05-10
+## [cli 2.8.1] - 2026-05-10
 
 ### Bug fixes
 
@@ -1075,26 +785,16 @@ All notable changes to this project will be documented in this file.
 
 ### Features
 
-- **site**: Show repo name and star count in topnav
 - **site**: Scroll cue, hero rebalance, unify warm accent to rust
-- **site**: Proper multi-column footer, polished navbar, wider hero demo
-- **site**: Typewriter command and per-row spinner in hero demo
-- **site**: Wire docs search, a11y polish, animated kst demo
-- **site**: Polish homepage hero and docs styling
 - **site**: Merge landing and docs into unified next.js site
 
 ### Miscellaneous
 
 - Remove stale example
-- **site**: Disable vercel auto-deploy on push to main
 - **ci**: Rename vercel project secret variable
 - **docs**: Remove mkdocs and finish migration to fumadocs
 
-### Release
-
-- V2.8.1
-
-## [2.7.0] - 2026-05-09
+## [cli 2.7.0] - 2026-05-09
 
 ### Documentation
 
@@ -1105,11 +805,7 @@ All notable changes to this project will be documented in this file.
 
 - **config**: Add extends for config inheritance
 
-### Release
-
-- V2.7.0
-
-## [2.6.1] - 2026-05-07
+## [cli 2.6.1] - 2026-05-07
 
 ### Bug fixes
 
@@ -1121,11 +817,7 @@ All notable changes to this project will be documented in this file.
 
 - Add real-world config example link
 
-### Release
-
-- V2.6.1
-
-## [2.6.0] - 2026-05-04
+## [cli 2.6.0] - 2026-05-04
 
 ### Bug fixes
 
@@ -1167,11 +859,7 @@ All notable changes to this project will be documented in this file.
 
 - **landing**: Apply formatter line wrap
 
-### Release
-
-- V2.6.0
-
-## [2.5.1] - 2026-05-04
+## [cli 2.5.1] - 2026-05-04
 
 ### Bug fixes
 
@@ -1194,11 +882,7 @@ All notable changes to this project will be documented in this file.
 
 - Add missing mcps: field to Quick Start MCP example (bug_017)
 
-### Release
-
-- V2.5.1
-
-## [2.5.0] - 2026-05-03
+## [cli 2.5.0] - 2026-05-03
 
 ### Bug fixes
 
@@ -1242,11 +926,7 @@ All notable changes to this project will be documented in this file.
 
 - Run formatters
 
-### Release
-
-- V2.5.0
-
-## [2.4.0] - 2026-04-26
+## [cli 2.4.0] - 2026-04-26
 
 ### Documentation
 
@@ -1256,11 +936,7 @@ All notable changes to this project will be documented in this file.
 
 - **config**: Rewrite browser URLs to raw content for --config
 
-### Release
-
-- V2.4.0
-
-## [2.3.0] - 2026-04-23
+## [cli 2.3.0] - 2026-04-23
 
 ### Bug fixes
 
@@ -1282,12 +958,7 @@ All notable changes to this project will be documented in this file.
 - **sync**: Support skills source sub-dir selection
 - **security**: Add self-update checksum verification and MCP approval gate
 
-### Release
-
-- V2.3.0
-- V2.2.0
-
-## [2.1.0] - 2026-04-19
+## [cli 2.1.0] - 2026-04-19
 
 ### Bug fixes
 
@@ -1330,21 +1001,13 @@ All notable changes to this project will be documented in this file.
 
 - **config**: Add unit tests for config resolution priority logic
 
-### Release
-
-- V2.1.0
-
-## [2.0.1] - 2026-04-06
+## [cli 2.0.1] - 2026-04-06
 
 ### Miscellaneous
 
 - Rebrand description and bump version to 2.0.1
 
-### Release
-
-- V2.0.1
-
-## [2.0.0] - 2026-04-06
+## [cli 2.0.0] - 2026-04-06
 
 ### Build
 
@@ -1382,11 +1045,7 @@ All notable changes to this project will be documented in this file.
 - Run formatters
 - Run formatters
 
-### Release
-
-- V2.0.0
-
-## [1.2.1] - 2026-03-20
+## [cli 1.2.1] - 2026-03-20
 
 ### Documentation
 
@@ -1396,21 +1055,13 @@ All notable changes to this project will be documented in this file.
 
 - Use mimalloc, fat LTO, streaming I/O, and SQLite tuning
 
-### Release
-
-- V1.2.1
-
-## [1.2.0] - 2026-03-20
+## [cli 1.2.0] - 2026-03-20
 
 ### Features
 
 - Add Windows builds and Scoop distribution
 
-### Release
-
-- V1.2.0
-
-## [1.1.0] - 2026-03-20
+## [cli 1.1.0] - 2026-03-20
 
 ### Bug fixes
 
@@ -1437,11 +1088,7 @@ All notable changes to this project will be documented in this file.
 
 - **ci**: Capitalize step names in workflows
 
-### Release
-
-- V1.1.0
-
-## [1.0.0] - 2026-03-19
+## [cli 1.0.0] - 2026-03-19
 
 ### Bug fixes
 
