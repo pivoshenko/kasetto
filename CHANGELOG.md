@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [site 1.1.0] - 2026-12-11
+
+### Documentation
+
+- [site] Simplify the docs pages and drop the sync flow diagrams
+
+### Features
+
+- [site] Share a compact footer and tidy docs and changelog
+
+### Miscellaneous
+
+- [site] Remove unused favicon, logo and semibold font
+
 ## [site 1.0.1] - 2026-12-11
 
 ### Build
