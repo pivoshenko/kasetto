@@ -2,7 +2,7 @@
 <!--
   Animated kasetto session mock — mirrors the hero terminal on kasetto.dev.
   Three-scene loop: kst sync, then a cleared `kst add` screen, then a
-  cleared `kst remove` screen. Palette aligned with `src/colors.rs` (CLI
+  cleared `kst remove` screen. Palette aligned with `cli/src/colors.rs` (CLI
   source of truth) and the popil surfaces from `site/app/globals.css`. SMIL
   animations are sandboxed via GitHub's camo proxy when embedded as an <img>;
   no scripts, no external fonts. 13-second loop.

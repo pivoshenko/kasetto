@@ -1,0 +1,24 @@
+default:
+    @just --list
+
+audit:
+    pnpm audit
+
+format:
+    pnpm format
+
+install:
+    pnpm install
+
+lint:
+    pnpm lint
+    pnpm typecheck
+
+run-dev-server:
+    pnpm dev
+
+test:
+    pnpm test
+
+update:
+    pnpm update

@@ -11,8 +11,9 @@ target
 **/mutants.out*/
 
 # == Config ==
-# Local config written by `kst init` - the tracked one is kasetto.example.yaml
+# Local config written by `kst init` - the tracked one is cli/kasetto.example.yaml
 /kasetto.yaml
+/cli/kasetto.yaml
 
 # == Editors ==
 .zed/

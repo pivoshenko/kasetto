@@ -1,0 +1,22 @@
+default:
+    @just --list
+
+audit:
+    cargo deny check
+
+format:
+    cargo clippy --fix --allow-dirty --allow-staged --workspace --all-targets
+    cargo fmt --all
+
+install:
+    cargo fetch
+
+lint:
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets -- -D warnings
+
+test:
+    cargo test --workspace
+
+update:
+    cargo update

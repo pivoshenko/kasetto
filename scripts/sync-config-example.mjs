@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Sync the canonical kasetto.example.yaml into the README, docs, and homepage hero.
-// Run after editing kasetto.example.yaml:        just sync-config
+// Sync the canonical cli/kasetto.example.yaml into the README, docs, and homepage hero.
+// Run after editing cli/kasetto.example.yaml:    node scripts/sync-config-example.mjs, then just site::format
 // Check for drift (non-zero exit if out of date):  node scripts/sync-config-example.mjs --check
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const check = process.argv.includes("--check");
-const example = readFileSync(join(root, "kasetto.example.yaml"), "utf8").replace(/\n+$/, "");
+const example = readFileSync(join(root, "cli/kasetto.example.yaml"), "utf8").replace(/\n+$/, "");
 
 // == Markdown Embed (README + Docs): Verbatim Fenced Block ==
 const mdBlock = "```yaml\n" + example + "\n```";
@@ -57,7 +57,7 @@ const targets = [
 
 let drift = false;
 for (const t of targets) {
-  if (check && t.file.endsWith(".tsx")) continue; // hero formatting handled by `just sync-config`
+  if (check && t.file.endsWith(".tsx")) continue; // hero formatting handled by `just site::format` after a write
   const path = join(root, t.file);
   const src = readFileSync(path, "utf8");
   // start marker may be a fixed string or a line prefix (tsx start carries a trailing comment)
@@ -76,7 +76,7 @@ for (const t of targets) {
   const next = src.slice(0, i + startLen) + "\n" + t.body + "\n" + src.slice(j);
   if (next === src) { console.log(`✓ ${t.file}: up to date`); continue; }
   drift = true;
-  if (check) console.error(`✗ ${t.file}: out of date - run \`just sync-config\``);
+  if (check) console.error(`✗ ${t.file}: out of date - run \`node scripts/sync-config-example.mjs\`, then \`just site::format\``);
   else { writeFileSync(path, next); console.log(`✎ ${t.file}: updated`); }
 }
 if (check && drift) process.exit(1);

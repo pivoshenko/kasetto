@@ -12,7 +12,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 ## Driving Conventions
 
 - `H=.claude/skills/verify-kasetto/scripts/kst-verify`, run from the repository root. Every command below is literal
-- Every kst invocation goes through `$H run <run> <label> -- <args>`. Never call `target/release/kst` directly: it would use the real `HOME`
+- Every kst invocation goes through `$H run <run> <label> -- <args>`. Never call `cli/target/release/kst` directly: it would use the real `HOME`
 - Start each recipe from the baseline unless its preconditions say otherwise. Recipes that need a synced tree say "after `sync`"
 - Assert on the exit code `run` returns and on files under the sandbox, not only the printed report
 - `--json` output is the stable surface for assertions. The human report wording and glyphs change between releases

@@ -4,10 +4,11 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"
+crate="$repo/cli"
 root="${KST_VERIFY_ROOT:-${TMPDIR:-/tmp}/kst-verify}"
 mkdir -p "$root"
 root="$(cd "$root" && pwd -P)"
-evidence_root="$repo/target/verify-kasetto/evidence"
+evidence_root="$crate/target/verify-kasetto/evidence"
 
 die() { echo "kst-verify: $*" >&2; exit 2; }
 
@@ -56,9 +57,9 @@ next_seq() {
 }
 
 binary_stale() {
-  local bin="$repo/target/release/kst"
+  local bin="$crate/target/release/kst"
   [[ -x "$bin" ]] || return 0
-  [[ -n "$(find "$repo/src" "$repo/Cargo.toml" "$repo/Cargo.lock" -newer "$bin" -type f -print -quit)" ]]
+  [[ -n "$(find "$crate/src" "$crate/Cargo.toml" "$crate/Cargo.lock" -newer "$bin" -type f -print -quit)" ]]
 }
 
 write_file() {
@@ -138,16 +139,16 @@ do_launch() {
   [[ -e "$sandbox" ]] && die "sandbox already exists: $sandbox (cleanup it or pick a new run id)"
   if binary_stale; then
     echo "==> building release binaries"
-    (cd "$repo" && cargo build --release --bins)
+    (cd "$crate" && cargo build --release --bins)
   fi
   mkdir -p "$sandbox"/{home,project,bin,tmp} "$evidence"
-  # A copy, so `kst self update` or `self uninstall` can never touch target/
-  cp "$repo/target/release/kst" "$sandbox/bin/kst"
+  # A copy, so `kst self update` or `self uninstall` can never touch cli/target/
+  cp "$crate/target/release/kst" "$sandbox/bin/kst"
   write_fixtures
   touch "$sandbox/.launched"
   {
     echo "run:      $run_id"
-    echo "commit:   $(git -C "$repo" rev-parse --short HEAD)$(git -C "$repo" diff --quiet HEAD -- src Cargo.toml || echo ' (dirty src)')"
+    echo "commit:   $(git -C "$repo" rev-parse --short HEAD)$(git -C "$repo" diff --quiet HEAD -- cli/src cli/Cargo.toml || echo ' (dirty src)')"
     echo "version:  $(kst_env --version)"
     echo "sha256:   $(shasum -a 256 "$sandbox/bin/kst" | cut -d' ' -f1)"
     echo "sandbox:  $sandbox"
@@ -164,13 +165,13 @@ do_doctor() {
   check "sandbox exists ($sandbox)" '[[ -d "$sandbox/home" && -d "$sandbox/project" ]]'
   check "evidence dir exists ($evidence)" '[[ -d "$evidence" ]]'
   check "sandbox binary present" '[[ -x "$sandbox/bin/kst" ]]'
-  check "target/release/kst is newer than src/, Cargo.toml, Cargo.lock" '! binary_stale'
-  check "sandbox binary matches target/release/kst" \
-    '[[ "$(shasum -a 256 < "$sandbox/bin/kst")" == "$(shasum -a 256 < "$repo/target/release/kst")" ]]'
+  check "cli/target/release/kst is newer than cli/src/, cli/Cargo.toml, cli/Cargo.lock" '! binary_stale'
+  check "sandbox binary matches cli/target/release/kst" \
+    '[[ "$(shasum -a 256 < "$sandbox/bin/kst")" == "$(shasum -a 256 < "$crate/target/release/kst")" ]]'
   local want got
-  want="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" | head -1)"
+  want="$(sed -n 's/^version = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)"
   got="$(kst_env --version 2>/dev/null | awk '{print $2}')"
-  check "version $got matches Cargo.toml $want" '[[ -n "$got" && "$got" == "$want" ]]'
+  check "version $got matches cli/Cargo.toml $want" '[[ -n "$got" && "$got" == "$want" ]]'
   check "sandbox is outside the repository" '[[ "$sandbox" != "$repo"* ]]'
   local leaks=""
   for p in "$repo/kasetto.yaml" "$repo/kasetto.lock" "$repo/.mcp.json" "$repo/CLAUDE.md" \

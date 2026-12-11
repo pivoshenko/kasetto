@@ -24,7 +24,7 @@ export const palette = {
 } as const;
 
 /**
- * The CLI's color roles from src/colors.rs, for mockups of real terminal output; the DOM reads
+ * The CLI's color roles from cli/src/colors.rs, for mockups of real terminal output; the DOM reads
  * the matching `--cli-*` tokens.
  */
 export const cli = {

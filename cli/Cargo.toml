@@ -6,7 +6,7 @@ rust-version = "1.96"
 description = "A declarative AI agent environment manager, written in Rust."
 authors = ["Volodymyr Pivoshenko <contact@pivoshenko.dev>"]
 license = "MIT OR Apache-2.0"
-readme = "README.md"
+readme = "../README.md"
 homepage = "https://kasetto.dev"
 repository = "https://github.com/pivoshenko/kasetto"
 documentation = "https://kasetto.dev/docs"
@@ -18,6 +18,8 @@ keywords = [
   "skills",
 ]
 default-run = "kasetto"
+# The contributor README.md here would win over the readme above, so crates.io would show it
+exclude = ["/README.md"]
 
 [[bin]]
 name = "kasetto"

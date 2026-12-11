@@ -1,6 +1,6 @@
 type Token = { t: string; v?: string };
 
-// kasetto-config:start - generated from kasetto.example.yaml; run `just sync-config`
+// kasetto-config:start - generated from cli/kasetto.example.yaml; run `node scripts/sync-config-example.mjs`, then `just site::format`
 const CONFIG_LINES: Token[] = [
   { t: "key", v: "agent" },
   { t: "punct", v: ":" },

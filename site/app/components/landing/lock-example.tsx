@@ -1,5 +1,5 @@
-// Mirrors the LockFile / SkillEntry / AssetEntry field order in src/lock.rs and
-// src/model/types.rs; hashes are sha256 hex, cut short so the pane fits a phone
+// Mirrors the LockFile / SkillEntry / AssetEntry field order in cli/src/lock.rs and
+// cli/src/model/types.rs; hashes are sha256 hex, cut short so the pane fits a phone
 const LOCK = `version: 3
 skills:
   github.com/anthropics/skills::pdf:

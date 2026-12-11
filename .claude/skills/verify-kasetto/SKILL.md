@@ -7,7 +7,7 @@ description: Drive the real Kasetto CLI (`kst` / `kasetto`) end to end in an iso
 
 Kasetto's user surface is the `kst` CLI (the `kasetto` binary is the same program). It is short-lived: there is no server to keep alive. "Launch" means build the release binary once and create a disposable sandbox. Every drive is one `kst` invocation with `HOME` and all `XDG_*` dirs pointed into that sandbox, against a fixture pack on local disk, so nothing reaches the network or the real machine.
 
-The documentation site under `site/` is a secondary surface (Next.js, `just run-dev-server`). This skill does not cover it.
+The documentation site under `site/` is a secondary surface (Next.js, `just site::run-dev-server`). This skill does not cover it.
 
 The feature map in `features/README.md` is the maintained list of what to prove and how. Read it before driving anything.
 
@@ -41,7 +41,7 @@ H=.claude/skills/verify-kasetto/scripts/kst-verify
 $H launch r1
 ```
 
-`launch` runs `cargo build --release --bins` when `target/release/kst` is older than anything in `src/`, `Cargo.toml` or `Cargo.lock` (a cold release build takes about 3 minutes), then creates the sandbox at `${KST_VERIFY_ROOT:-$TMPDIR/kst-verify}/<run>` with:
+`launch` runs `cargo build --release --bins` when `cli/target/release/kst` is older than anything in `cli/src/`, `cli/Cargo.toml` or `cli/Cargo.lock` (a cold release build takes about 3 minutes), then creates the sandbox at `${KST_VERIFY_ROOT:-$TMPDIR/kst-verify}/<run>` with:
 
 - `home/` - the redirected `HOME` and XDG root. Global-scope installs land here (`home/.claude/skills`, `home/.local/share/kasetto/kasetto.lock`, ...)
 - `project/` - the project root, holding the baseline `kasetto.yaml` (`scope: project`, an `agent:` block list holding `- claude-code`, all five asset kinds from `pack/` with `"*"`)
@@ -61,12 +61,12 @@ $H doctor r1
 Read-only. Prints `ok` / `FAIL` per check and exits non-zero on any failure:
 
 - Sandbox and evidence dirs exist
-- `target/release/kst` is newer than `src/`, `Cargo.toml` and `Cargo.lock` (the version string alone does not prove the binary has your change)
-- The sandbox copy is byte-identical to `target/release/kst` and its version matches `Cargo.toml`
+- `cli/target/release/kst` is newer than `cli/src/`, `cli/Cargo.toml` and `cli/Cargo.lock` (the version string alone does not prove the binary has your change)
+- The sandbox copy is byte-identical to `cli/target/release/kst` and its version matches `cli/Cargo.toml`
 - The sandbox is outside the repository
 - No kasetto-owned path outside the sandbox changed since launch: the repository's `kasetto.yaml`, `kasetto.lock`, `.mcp.json`, `CLAUDE.md`, `.claude/settings.json`, and the real `~/.config/kasetto`, `~/.local/share/kasetto`, `~/.cache/kasetto`
 
-A stale-binary failure after editing `src/` is expected: clean up and launch a new run, which rebuilds.
+A stale-binary failure after editing `cli/src/` is expected: clean up and launch a new run, which rebuilds.
 
 This is the harness check. `kst doctor` is a feature under test (see `features/inspect.md`), not a substitute.
 
@@ -86,11 +86,11 @@ $H run r1 global-sync --cwd home -- sync --global
 
 To inspect written files, read them directly under the sandbox path printed by `launch` (e.g. `cat <sandbox>/project/.mcp.json`). To change the fixture source between steps (simulating an upstream edit), edit files under `<sandbox>/pack/` with ordinary shell commands. That is the user's source repository, not kasetto state.
 
-Agents other than `claude-code` can be driven by editing `agent:` in `<sandbox>/project/kasetto.yaml`. It is a block list, so add a `  - <agent>` line under `  - claude-code`: a substitution aimed at the flow form `agent: [claude-code]` matches nothing and fails silently. Their install paths are in `src/model/agent.rs`. The `codex` and `grok` plugin legs shell out to those tools' CLIs, which are deliberately not on the sandbox `PATH`.
+Agents other than `claude-code` can be driven by editing `agent:` in `<sandbox>/project/kasetto.yaml`. It is a block list, so add a `  - <agent>` line under `  - claude-code`: a substitution aimed at the flow form `agent: [claude-code]` matches nothing and fails silently. Their install paths are in `cli/src/model/agent.rs`. The `codex` and `grok` plugin legs shell out to those tools' CLIs, which are deliberately not on the sandbox `PATH`.
 
 ## Evidence
 
-Every step writes to `target/verify-kasetto/evidence/<run>/` (gitignored, outside the sandbox, so cleanup never touches it):
+Every step writes to `cli/target/verify-kasetto/evidence/<run>/` (gitignored, outside the sandbox, so cleanup never touches it):
 
 - `00-launch.txt` - commit, version, binary sha256, sandbox path, launch time. `00-baseline-kasetto.yaml` - the starting config
 - `NNN-<label>.cmd`, `.out`, `.err`, `.exit` - one set per `run`, numbered in order
@@ -112,8 +112,8 @@ Proof standards:
 $H cleanup r1
 ```
 
-Deletes only `<KST_VERIFY_ROOT>/<run>` (it refuses any path outside that root, and refuses a run with no evidence dir), then prints the evidence path and file count. No processes outlive a `run`, so there is nothing to kill. Run cleanup after every failed attempt too, so stale sandboxes do not pile up in `$TMPDIR`. Evidence under `target/verify-kasetto/evidence/` survives cleanup and `git clean`, but not `cargo clean`. Copy it elsewhere if it must outlive that.
+Deletes only `<KST_VERIFY_ROOT>/<run>` (it refuses any path outside that root, and refuses a run with no evidence dir), then prints the evidence path and file count. No processes outlive a `run`, so there is nothing to kill. Run cleanup after every failed attempt too, so stale sandboxes do not pile up in `$TMPDIR`. Evidence under `cli/target/verify-kasetto/evidence/` survives cleanup and `git clean`, but not `cargo clean`. Copy it elsewhere if it must outlive that.
 
 ## Isolation
 
-Any number of runs can go side by side: each has its own sandbox, home, lock and evidence dir, and shares only the read-only `target/release/kst`. Do not run `launch` while another run's `launch` is rebuilding, since two `cargo build` calls contend for the same `target/` lock (the second waits, it does not corrupt).
+Any number of runs can go side by side: each has its own sandbox, home, lock and evidence dir, and shares only the read-only `cli/target/release/kst`. Do not run `launch` while another run's `launch` is rebuilding, since two `cargo build` calls contend for the same `cli/target/` lock (the second waits, it does not corrupt).

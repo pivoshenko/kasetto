@@ -2,7 +2,7 @@
 <!--
   Site copy of assets/preview_social_dark.svg for the landing hero, its frame widened by 160px a
   side. The frame, wordmark and text follow the accent-3, fg and accent tokens in
-  site/app/styles/tokens.css; the kst sync line keeps the CLI colors from src/colors.rs. An <img>
+  site/app/styles/tokens.css; the kst sync line keeps the CLI colors from cli/src/colors.rs. An <img>
   cannot read CSS variables, so a token change is copied here by hand.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 0 1600 558" width="1600" height="558" font-family="'JetBrainsMono Nerd Font Mono','JetBrainsMono NFM','Iosevka Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace">

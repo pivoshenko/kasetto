@@ -35,7 +35,7 @@
   --warning: #d4b070;
   --info: #49a4bf;
 
-  /* == CLI: The Terminal Mockups Paint With src/colors.rs, Not the Site Palette; Mirrored by `cli` in lib/palette.ts == */
+  /* == CLI: The Terminal Mockups Paint With cli/src/colors.rs, Not the Site Palette; Mirrored by `cli` in lib/palette.ts == */
   --cli-attention: #e8a94d;
   --cli-success: #84c578;
   --cli-error: #e87e6c;

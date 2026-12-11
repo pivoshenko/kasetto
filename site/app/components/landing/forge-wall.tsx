@@ -2,7 +2,7 @@ import type { IconType } from "react-icons";
 import { FaFolderOpen, FaServer } from "react-icons/fa6";
 import { SiBitbucket, SiCodeberg, SiForgejo, SiGitea, SiGithub, SiGitlab } from "react-icons/si";
 
-// Mirrors the host classes in src/source/hosts.rs and the token hints in src/source/auth.rs;
+// Mirrors the host classes in cli/src/source/hosts.rs and the token hints in cli/src/source/auth.rs;
 // `token` is the env var a private repository reads, `note` stands in where there is none
 const FORGES: { icon: IconType; name: string; token?: string; note?: string }[] = [
   { icon: SiGithub, name: "GitHub", token: "GITHUB_TOKEN" },

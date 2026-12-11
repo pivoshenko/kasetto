@@ -9,7 +9,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 // Surfaces and the frame take the site palette; the `kst sync` line and its
-// chips mimic real CLI output, so they keep the roles from `src/colors.rs`
+// chips mimic real CLI output, so they keep the roles from `cli/src/colors.rs`
 const BG = palette.bg;
 const FG = palette.fg;
 const MUTED = cli.secondary;

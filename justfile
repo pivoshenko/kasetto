@@ -1,66 +1,27 @@
+mod cli
+mod site
+
 default:
     @just --list
 
-audit: audit-package audit-site audit-leaks audit-workflows
+audit: cli::audit site::audit audit-leaks audit-workflows
 
 check: lint audit test
 
-format: format-package format-site
+format: cli::format site::format
 
-install: install-package install-site
+install: cli::install site::install
 
-lint: lint-package lint-site
+lint: cli::lint site::lint
 
 refresh: install update format check
 
-test: test-package test-site
+test: cli::test site::test
 
-update: update-package update-site
-
-audit-package:
-    cargo deny check
-
-audit-site:
-    cd site && pnpm audit
+update: cli::update site::update
 
 audit-leaks:
     betterleaks git . --no-banner --redact
 
 audit-workflows:
     zizmor .
-
-format-package:
-    cargo clippy --fix --allow-dirty --allow-staged --workspace --all-targets
-    cargo fmt --all
-
-format-site:
-    cd site && pnpm format
-
-install-package:
-    cargo fetch
-
-install-site:
-    cd site && pnpm install
-
-lint-package:
-    cargo fmt --all --check
-    cargo clippy --workspace --all-targets -- -D warnings
-
-lint-site:
-    cd site && pnpm lint
-    cd site && pnpm typecheck
-
-run-dev-server:
-    cd site && pnpm dev
-
-test-package:
-    cargo test --workspace
-
-test-site:
-    @cd site && pnpm test
-
-update-package:
-    cargo update
-
-update-site:
-    cd site && pnpm update
