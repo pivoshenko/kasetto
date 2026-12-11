@@ -1,0 +1,119 @@
+name: Release Tag
+
+# Called by Release CLI and Release Site. Bumps the unit's version, writes its changelog, pushes the
+# release commit and tag, and uploads the notes for the caller's release job
+on:
+  workflow_call:
+    inputs:
+      unit:
+        required: true
+        type: string
+      version:
+        required: false
+        type: string
+        default: ""
+    outputs:
+      tag:
+        value: ${{ jobs.tag.outputs.tag }}
+      version:
+        value: ${{ jobs.tag.outputs.version }}
+
+permissions: {}
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7 # zizmor: ignore[artipacked]
+        with:
+          fetch-depth: 0
+
+      - name: Install git-cliff
+        uses: orhun/git-cliff-action@v4
+        with:
+          args: --version
+
+      - name: Add git-cliff to PATH
+        run: echo "$RUNNER_TEMP/git-cliff/bin" >> "$GITHUB_PATH"
+
+      # Each unit reads only its own path and tags, so its version, changelog and notes ignore the other unit.
+      # CLI tags stay unprefixed, because every installed copy reads releases/latest and strips only the v
+      - name: Commit and tag the release
+        id: release
+        env:
+          UNIT: ${{ inputs.unit }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          case "$UNIT" in
+            cli)
+              TAG_PREFIX=''
+              TAG_PATTERN='^v[0-9]'
+              stamp() {
+                perl -pi -e 's|^version = ".*"|version = "$ENV{VERSION}"| if 1 .. /^version = /' cli/Cargo.toml
+                # rust-toolchain.toml sits in cli/, so cargo runs there to pick up the pinned toolchain
+                (cd cli && cargo update --workspace)
+                git add cli/Cargo.toml cli/Cargo.lock
+              }
+              ;;
+            site)
+              TAG_PREFIX='site/'
+              TAG_PATTERN='^site/v[0-9]'
+              stamp() { :; }
+              ;;
+            *)
+              echo "unknown unit '${UNIT}'" >&2
+              exit 1
+              ;;
+          esac
+          # CHANGELOG.md is in every unit's path, so a tag on a release commit stays visible to that unit
+          cliff() { git-cliff --include-path "${UNIT}/**" --include-path CHANGELOG.md --tag-pattern "$TAG_PATTERN" "$@"; }
+          # A unit with no tag yet starts here instead of at git-cliff's 0.1.0, which the pattern would reject
+          export GIT_CLIFF__BUMP__INITIAL_TAG="${TAG_PREFIX}v1.0.0"
+
+          if [[ -n "$INPUT_VERSION" ]]; then
+            VERSION="${INPUT_VERSION#v}"
+          else
+            RAW=$(cliff --bumped-version)
+            VERSION="${RAW##*v}"
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "version '${VERSION}' is not MAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
+          export VERSION
+          TAG="${TAG_PREFIX}v${VERSION}"
+          # With no new commits under the unit, git-cliff returns the current version instead of failing
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "${TAG} already exists, so ${UNIT} has nothing to release" >&2
+            exit 1
+          fi
+          echo "releasing ${TAG}"
+
+          stamp
+          cliff --unreleased --tag "$TAG" --prepend CHANGELOG.md
+          git add CHANGELOG.md
+          if git diff --cached --quiet; then
+            echo "the release commit would change nothing" >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "release(${UNIT}): v${VERSION}"
+          git tag "$TAG"
+          git push origin main "refs/tags/${TAG}"
+
+          cliff --latest --strip header --output notes.md
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: notes.md

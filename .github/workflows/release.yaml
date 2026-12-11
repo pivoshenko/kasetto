@@ -1,93 +1,28 @@
-name: Release
+name: Release CLI
 
+# The file name stays release.yaml: crates.io trusted publishing is registered against it
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version override (leave empty to auto-detect from commits)"
+        description: "Version to release as MAJOR.MINOR.PATCH. Leave it empty and git-cliff reads it from the unit's commits"
         required: false
 
 permissions: {}
 
+# Shared with the other unit's release, so two releases never push to main at once
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
   tag:
-    runs-on: ubuntu-24.04-arm
+    uses: ./.github/workflows/release-tag.yaml # zizmor: ignore[self-repository]
     permissions:
       contents: write
-    outputs:
-      tag: v${{ steps.version.outputs.version }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7 # zizmor: ignore[artipacked]
-        with:
-          fetch-depth: 0
-
-      - name: Install git-cliff
-        uses: orhun/git-cliff-action@v4
-        with:
-          args: --version
-
-      - name: Add git-cliff to PATH
-        run: echo "$RUNNER_TEMP/git-cliff/bin" >> "$GITHUB_PATH"
-
-      - name: Resolve version
-        id: version
-        env:
-          INPUT_VERSION: ${{ github.event.inputs.version }}
-        run: |
-          if [[ -n "$INPUT_VERSION" ]]; then
-            VERSION="${INPUT_VERSION#v}"
-            if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "version '${INPUT_VERSION}' is not MAJOR.MINOR.PATCH" >&2
-              exit 1
-            fi
-          else
-            VERSION=$(git-cliff --bumped-version)
-            VERSION="${VERSION#v}"
-          fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "resolved version: ${VERSION}"
-
-      - name: Update version
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: sed -i "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
-
-      - name: Update lockfile
-        run: |
-          rustup default stable
-          cargo update --workspace
-
-      - name: Generate changelog
-        uses: orhun/git-cliff-action@v4
-        with:
-          args: --tag v${{ steps.version.outputs.version }} --output CHANGELOG.md
-
-      - name: Commit and tag
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Cargo.toml Cargo.lock CHANGELOG.md
-          if ! git diff --cached --quiet; then
-            git commit -m "release: v${VERSION}"
-          fi
-          git tag "v${VERSION}"
-          git push origin main --tags
-
-      - name: Generate release notes
-        run: git-cliff --latest --strip header --output notes.md
-
-      - name: Upload release notes
-        uses: actions/upload-artifact@v7
-        with:
-          name: notes
-          path: notes.md
+    with:
+      unit: cli
+      version: ${{ inputs.version }}
 
   build:
     needs: tag
@@ -133,9 +68,11 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
 
+      # rust-toolchain.toml sits in cli/, so the target goes to the pinned toolchain only from there
       - name: Install cross target
         env:
           TARGET: ${{ matrix.target }}
+        working-directory: cli
         run: rustup target add "$TARGET"
 
       - name: Install cross-compiler
@@ -148,6 +85,7 @@ jobs:
       - name: Build
         env:
           TARGET: ${{ matrix.target }}
+        working-directory: cli
         run: cargo build --release --target "$TARGET"
 
       - name: Package (Unix)
@@ -157,8 +95,8 @@ jobs:
           ARCHIVE: ${{ matrix.archive }}
         run: |
           mkdir -p staging
-          cp "target/${TARGET}/release/kasetto" staging/
-          cp "target/${TARGET}/release/kst" staging/ 2>/dev/null || cp staging/kasetto staging/kst
+          cp "cli/target/${TARGET}/release/kasetto" staging/
+          cp "cli/target/${TARGET}/release/kst" staging/ 2>/dev/null || cp staging/kasetto staging/kst
           cd staging
           tar czf "../${ARCHIVE}" kasetto kst
 
@@ -170,8 +108,8 @@ jobs:
           ARCHIVE: ${{ matrix.archive }}
         run: |
           New-Item -ItemType Directory -Path staging -Force | Out-Null
-          Copy-Item "target/$env:TARGET/release/kasetto.exe" staging/
-          Copy-Item "target/$env:TARGET/release/kst.exe" staging/
+          Copy-Item "cli/target/$env:TARGET/release/kasetto.exe" staging/
+          Copy-Item "cli/target/$env:TARGET/release/kst.exe" staging/
           Compress-Archive -Path staging/kasetto.exe, staging/kst.exe -DestinationPath "$env:ARCHIVE"
 
       - name: Upload artifact
@@ -214,7 +152,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.tag.outputs.tag }}
-        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md dist/*
+        run: gh release create "$TAG" --verify-tag --latest --title "$TAG" --notes-file notes.md dist/*
 
   publish-crates:
     needs: [tag, release]
@@ -239,6 +177,7 @@ jobs:
         uses: rust-lang/crates-io-auth-action@v1.0.6
 
       - name: Publish to Crates.io
+        working-directory: cli
         run: cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

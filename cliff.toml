@@ -5,7 +5,8 @@ All notable changes to this project will be documented in this file.\n
 """
 body = """
 {% if version -%}
-    ## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+    {%- set parts = version | split(pat="/") -%}
+    {%- if parts | length > 1 %}## [{{ parts | first }} {{ parts | last | trim_start_matches(pat="v") }}]{% else %}## [cli {{ version | trim_start_matches(pat="v") }}]{% endif %} - {{ timestamp | date(format="%Y-%m-%d") }}
 {% else -%}
     ## [Unreleased]
 {% endif -%}
@@ -24,6 +25,7 @@ conventional_commits = true
 filter_unconventional = true
 split_commits = false
 commit_parsers = [
+    { message = "^release", skip = true },
     { message = "^feat",     group = "Features" },
     { message = "^fix",      group = "Bug fixes" },
     { message = "^perf",     group = "Performance" },
@@ -38,7 +40,8 @@ commit_parsers = [
     { message = "^revert",   group = "Reverts" },
 ]
 filter_commits = false
-tag_pattern = "v[0-9].*"
+# Anchored, so a bare run never reads a site/v* tag as a CLI release
+tag_pattern = "^v[0-9]"
 sort_commits = "newest"
 
 [bump]

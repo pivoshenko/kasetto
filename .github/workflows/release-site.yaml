@@ -1,0 +1,67 @@
+# Requires GitHub secrets
+# - VERCEL_TOKEN
+# - VERCEL_ORG_ID
+# - VERCEL_SITE_PROJECT_ID
+
+name: Release Site
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release as MAJOR.MINOR.PATCH. Leave it empty and git-cliff reads it from the unit's commits"
+        required: false
+
+permissions: {}
+
+# Shared with the other unit's release, so two releases never push to main at once
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    uses: ./.github/workflows/release-tag.yaml # zizmor: ignore[self-repository]
+    permissions:
+      contents: write
+    with:
+      unit: site
+      version: ${{ inputs.version }}
+
+  # Vercel skips git deploys on main (site/vercel.json), so this job is what ships the site
+  deploy:
+    needs: tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+
+      - name: Deploy to Vercel
+        run: npx vercel deploy --prod --yes
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_SITE_PROJECT_ID }}
+
+  # Never Latest: installed CLIs read releases/latest and would take site/v<version> for their own
+  release:
+    needs: [tag, deploy]
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
+    steps:
+      - name: Download release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: notes
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: gh release create "$TAG" --verify-tag --latest=false --title "$TAG" --notes-file notes.md -R "$GITHUB_REPOSITORY"
