@@ -5,12 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release as MAJOR.MINOR.PATCH. Leave it empty and git-cliff reads it from the unit's commits"
+        description: "Version to release as MAJOR.MINOR.PATCH. Leave it empty and git-cliff reads it from the commits"
         required: false
 
 permissions: {}
 
-# Shared with the other unit's release, so two releases never push to main at once
 concurrency:
   group: release
   cancel-in-progress: false

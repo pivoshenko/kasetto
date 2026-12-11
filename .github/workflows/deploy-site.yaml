@@ -1,15 +1,10 @@
-# Requires GitHub secrets
-# - VERCEL_TOKEN
-# - VERCEL_ORG_ID
-# - VERCEL_SITE_PROJECT_ID
-
 name: Deploy Site
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Site version to deploy as MAJOR.MINOR.PATCH. Leave it empty to deploy the latest site/v* tag"
+        description: "Version to deploy as MAJOR.MINOR.PATCH. Leave it empty for the latest release"
         required: false
 
 permissions: {}
@@ -19,7 +14,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Vercel skips git deploys on main (site/vercel.json), so this job is what ships the site
   deploy:
     runs-on: ubuntu-latest
     permissions:
