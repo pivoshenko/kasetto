@@ -1,6 +1,6 @@
 [package]
 name = "kasetto"
-version = "3.16.0"
+version = "3.16.1"
 edition = "2024"
 rust-version = "1.96"
 description = "A declarative AI agent environment manager, written in Rust."

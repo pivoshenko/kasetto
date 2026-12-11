@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [cli 3.16.1] - 2026-12-11
+
+### Build
+
+- Refresh dependencies
+- [deps] Bump serde to 1.0.230
+
+### Documentation
+
+- Describe release-cli, _release-tag and deploy-site
+- [changelog] Put scopes in square brackets
+- Give the cli and the site their own agents and readme files
+- [changelog] Label each entry with its unit
+
+### Refactor
+
+- Move the crate into cli
+
 ## [site 1.0.0] - 2026-12-11
 
 ### Bug fixes
