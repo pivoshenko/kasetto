@@ -59,34 +59,35 @@ Concrete examples, API sketches, UI mockups, or references are helpful when rele
 
 ### Local Development
 
-This project needs rustup for the CLI, which installs the Rust 1.96.0 toolchain pinned in `rust-toolchain.toml` (with rustfmt and Clippy) on first use, and a Node.js 26 (pinned in `.node-version`) and pnpm toolchain for the `site/` app.
-This project uses [`just`](https://github.com/casey/just) as its task runner. Run `just --list` for the full set; these are the ones you need day to day:
+The repository has two units, each with its own `justfile`, `AGENTS.md` and `README.md`: `cli/` is the Rust crate and `site/` the kasetto.dev Next.js app.
+The CLI needs rustup, which installs the Rust 1.96.0 toolchain pinned in `cli/rust-toolchain.toml` (with rustfmt and Clippy) on first use, and the site needs Node.js 26 (pinned in `site/.node-version`) and pnpm.
+This project uses [`just`](https://github.com/casey/just) as its task runner. Run a unit's recipe from the root as `just cli::<recipe>` or `just site::<recipe>`, or as `just <recipe>` inside that folder. Run `just --list` for the full set; these are the ones you need day to day:
 
 | Command | What it does |
 | --- | --- |
-| `install` | Runs `install-package` and `install-site` |
-| `install-package` | Fetches the crate dependencies into the cargo cache |
-| `install-site` | Installs the `site/` app's Node dependencies with pnpm |
-| `format` | Runs `format-package` and `format-site` |
-| `format-package` | Applies Clippy autofixes, then reformats the Rust sources in place |
-| `format-site` | Applies Biome fixes and reformats the `site/` sources in place |
-| `lint` | Runs `lint-package` and `lint-site` |
-| `lint-package` | Checks Rust formatting, then lints every target with Clippy, failing on any warning |
-| `lint-site` | Checks the `site/` sources for formatting, lint, and import order then type-checks them with `tsc`, without writing |
-| `test` | Runs `test-package` and `test-site` |
-| `test-package` | Runs the Rust test suite across the workspace |
-| `test-site` | Runs the `site/` app's Vitest suite |
-| `audit` | Runs `audit-package`, `audit-site`, `audit-leaks`, and `audit-workflows` |
-| `audit-package` | Checks licences, advisories, and banned crates with cargo-deny |
-| `audit-site` | Checks the `site/` app's Node dependencies for known vulnerabilities with pnpm |
+| `install` | Runs `cli::install` and `site::install` |
+| `cli::install` | Fetches the crate dependencies into the cargo cache |
+| `site::install` | Installs the site's Node dependencies with pnpm |
+| `format` | Runs `cli::format` and `site::format` |
+| `cli::format` | Applies Clippy autofixes, then reformats the Rust sources in place |
+| `site::format` | Applies Biome fixes and reformats the site sources in place |
+| `lint` | Runs `cli::lint` and `site::lint` |
+| `cli::lint` | Checks Rust formatting, then lints every target with Clippy, failing on any warning |
+| `site::lint` | Checks the site sources for formatting, lint, and import order then type-checks them with `tsc`, without writing |
+| `test` | Runs `cli::test` and `site::test` |
+| `cli::test` | Runs the Rust test suite |
+| `site::test` | Runs the site's Vitest suite |
+| `audit` | Runs `cli::audit`, `site::audit`, `audit-leaks`, and `audit-workflows` |
+| `cli::audit` | Checks licences, advisories, and banned crates with cargo-deny |
+| `site::audit` | Checks the site's Node dependencies for known vulnerabilities with pnpm |
 | `audit-leaks` | Scans the git history for leaked secrets with betterleaks; known false positives are listed in `.betterleaksignore`, and a new one takes an inline `betterleaks:allow` comment; needs `betterleaks` (`brew install betterleaks`) |
 | `audit-workflows` | Audits `.github/workflows` with zizmor and fails on any finding; needs `zizmor` (`brew install zizmor`) |
 | `check` | Runs `lint`, `audit`, and `test` |
 | `refresh` | Runs `install`, `update`, `format`, then `check` |
-| `update` | Runs `update-package`, `update-site` |
-| `update-package` | Bumps every `Cargo.toml` dependency to its latest release, breaking ones included, then refreshes the lockfile; needs `cargo-edit` (`cargo install cargo-edit`) |
-| `update-site` | Upgrades the `site/` app's Node dependencies |
-| `run-dev-server` | Serves the `site/` app locally in development mode |
+| `update` | Runs `cli::update` and `site::update` |
+| `cli::update` | Refreshes `cli/Cargo.lock` to the newest versions the `Cargo.toml` requirements allow |
+| `site::update` | Upgrades the site's Node dependencies |
+| `site::run-dev-server` | Serves the site locally in development mode |
 
 1. Fork the repository and create a branch for your change
 2. Set up the project with `just install`, then make your change
@@ -101,11 +102,20 @@ Workflows live in `.github/workflows`:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| CI | Push to `main`, pull requests, `workflow_dispatch` | Four parallel jobs run on every trigger, all on `ubuntu-24.04-arm`: `ci-package` installs stable Rust with rustfmt and Clippy, which cargo swaps for the 1.96.0 toolchain pinned in `rust-toolchain.toml`, over a cached cargo registry, then installs, lints, audits and tests the crate; `ci-site` sets up pnpm with the Node version pinned in `.node-version` (24), then installs, lints, audits and tests the `site/` app; `ci-leaks` checks out the full history, installs just and the pinned betterleaks 1.10.1 release (its SHA-256 checked), then runs `just audit-leaks`; `ci-workflows` runs zizmor over `.github/workflows` with zizmorcore/zizmor-action; there is no separate audit job for the crate or the site: each part runs its audit recipe as a step right after linting (`just audit-package`, installing cargo-deny and run on the Linux leg only, and `just audit-site`) |
-| Release | `workflow_dispatch` (optional `version` input) | Six chained jobs: `tag` (`ubuntu-24.04-arm`) resolves the next version from the commit history with git-cliff or from the optional input, bumps the version in `Cargo.toml` and the lockfile, regenerates `CHANGELOG.md`, then commits and pushes `main` with the `v<version>` tag, and hands the generated release notes to the `release` job as an artifact; `build` needs `tag`, adds each target to the pinned toolchain with `rustup target add` (the target installed on stable has no std for 1.96.0), and cross-compiles release binaries for six targets (`x86_64` and `aarch64` for `unknown-linux-gnu` on `ubuntu-latest`, `apple-darwin` on `macos-latest`, `pc-windows-msvc` on `windows-latest`), packaging `kasetto` and `kst` into a per-target `.tar.gz` or `.zip`; `release` needs `tag` and `build` and publishes the GitHub Release with those notes, every archive and a `checksums.txt`; then `publish-crates`, `update-homebrew` and `update-scoop` (all `ubuntu-24.04-arm`, each needing `tag` and `release`) publish the crate to Crates.io, push a refreshed `Formula/kasetto.rb` to `pivoshenko/homebrew-tap`, and push a refreshed `kasetto.json` to `pivoshenko/scoop-bucket` |
-| Site | `workflow_dispatch` | Single `deploy` job on `ubuntu-latest`; deploys the `site/` app to Vercel production using the `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_SITE_PROJECT_ID` secrets |
+| CI | Push to `main`, pull requests, `workflow_dispatch` | Two repo-wide jobs on `ubuntu-24.04-arm`: `ci-leaks` checks out the full history, installs just and the pinned betterleaks 1.10.1 release (its SHA-256 checked), then runs `just audit-leaks`; `ci-workflows` runs zizmor over `.github/workflows` with zizmorcore/zizmor-action |
+| CI CLI | Push to `main` and pull requests that touch `cli/**`, the root `justfile` or the workflow, `workflow_dispatch` | `ci-cli` runs on `ubuntu-24.04-arm`, `macos-15` and `windows-2025`: installs stable Rust with rustfmt and Clippy, which cargo swaps for the 1.96.0 toolchain pinned in `cli/rust-toolchain.toml`, over a cargo cache keyed on `cli/`, then runs `just cli::install`, `just cli::lint`, `just cli::audit` (cargo-deny, Linux leg only) and `just cli::test` |
+| CI Site | Push to `main` and pull requests that touch `site/**`, the root `justfile` or the workflow, `workflow_dispatch` | `ci-site` runs on `ubuntu-24.04-arm`: sets up pnpm and the Node version pinned in `site/.node-version`, then runs `just site::install`, `just site::lint`, `just site::audit` and `just site::test` |
+| Release CLI | `workflow_dispatch` (optional `version` input) | File `release.yaml`, a name crates.io trusted publishing is registered against. `tag` calls Release Tag for the `cli` unit; `build` adds each target to the pinned toolchain from `cli/` with `rustup target add` (the target installed on stable has no std for 1.96.0), and cross-compiles release binaries in `cli/` for six targets (`x86_64` and `aarch64` for `unknown-linux-gnu` on `ubuntu-latest`, `apple-darwin` on `macos-latest`, `pc-windows-msvc` on `windows-latest`), packaging `kasetto` and `kst` into a per-target `.tar.gz` or `.zip`; `release` publishes the GitHub Release marked Latest with the notes, every archive and a `checksums.txt`; then `publish-crates` runs `cargo publish` from `cli/`, and `update-homebrew` and `update-scoop` push a refreshed `Formula/kasetto.rb` to `pivoshenko/homebrew-tap` and a refreshed `kasetto.json` to `pivoshenko/scoop-bucket`, both with `releases/download/v<version>/` URLs |
+| Release Site | `workflow_dispatch` (optional `version` input) | `tag` calls Release Tag for the `site` unit; `deploy` checks out the new tag and deploys it to Vercel production with `npx vercel deploy --prod` from the repo root, using the `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_SITE_PROJECT_ID` secrets; only then `release` creates the GitHub Release with `--latest=false`, so a failed deploy leaves no release |
+| Release Tag | `workflow_call` from Release CLI and Release Site | Resolves the unit's next version with git-cliff from the commits under its folder, or takes the `version` input; fails if the tag already exists; for the CLI writes the version into `cli/Cargo.toml` and refreshes `cli/Cargo.lock`; prepends the unit's entry to `CHANGELOG.md`, commits `release(<unit>): v<version>`, pushes `main` and the tag, and hands the release notes to the caller as an artifact |
 
 CI must be green before a pull request is merged.
+
+#### Tags and Units
+
+The CLI and the site release on their own. Each one has its own tags, its own GitHub Release and its own entries in the one root `CHANGELOG.md`, headed `[cli <version>]` or `[site <version>]` and generated by git-cliff from the commits under its folder. Both units also read `CHANGELOG.md` as part of their path, because git-cliff ignores a tag on a commit outside the path and a site release commit changes only that file. `cliff.toml` skips `release` commits, so one unit's release never shows up in the other's notes.
+
+The CLI tags stay `v<version>` with no prefix, continuing the tags from before the split. Every installed copy reads GitHub's `releases/latest` and strips only the `v`, and the Homebrew, Scoop and install-script URLs are built on `releases/download/v<version>/`. The site tags `site/v<version>`, starting at `site/v1.0.0`, and its GitHub Release is never marked Latest. Both release workflows share the `release` concurrency group, so two releases never push to `main` at once.
 
 ### Branches
 
@@ -138,7 +148,7 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 ```
 
 - **type** - one of the prefixes from the table below
-- **scope** - the module, command, or area being changed (e.g. `sync`, `mcps`, `github`, `landing`, `config`); omit when the change is truly cross-cutting
+- **scope** - the module, command, or area being changed (e.g. `sync`, `mcps`, `github`, `landing`, `config`); omit when the change is truly cross-cutting.
 - **subject** - imperative mood, lowercase, no trailing period, 72 characters or fewer
 - **body** - optional; use it to explain *why*, not *what*; wrap at 72 characters
 
