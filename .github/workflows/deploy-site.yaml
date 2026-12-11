@@ -1,0 +1,68 @@
+# Requires GitHub secrets
+# - VERCEL_TOKEN
+# - VERCEL_ORG_ID
+# - VERCEL_SITE_PROJECT_ID
+
+name: Deploy Site
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Site version to deploy as MAJOR.MINOR.PATCH. Leave it empty to deploy the latest site/v* tag"
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  # Vercel skips git deploys on main (site/vercel.json), so this job is what ships the site
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Resolve the tag
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          TAGS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/site/v" --jq '.[].ref' \
+            | sed -n 's|^refs/tags/\(site/v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p')
+          if [[ -n "$INPUT_VERSION" ]]; then
+            VERSION="${INPUT_VERSION#v}"
+            if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "version '${INPUT_VERSION}' is not MAJOR.MINOR.PATCH" >&2
+              exit 1
+            fi
+            TAG="site/v${VERSION}"
+            if ! grep -qxF "$TAG" <<< "$TAGS"; then
+              echo "${TAG} does not exist, so there is nothing to deploy" >&2
+              exit 1
+            fi
+          else
+            TAG=$(sort -V <<< "$TAGS" | tail -n 1)
+            if [[ -z "$TAG" ]]; then
+              echo "no site/v* tag exists yet: run Release Site first" >&2
+              exit 1
+            fi
+          fi
+          echo "deploying ${TAG}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.resolve.outputs.tag }}
+          persist-credentials: false
+
+      - name: Deploy to Vercel
+        run: npx vercel deploy --prod --yes
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_SITE_PROJECT_ID }}
