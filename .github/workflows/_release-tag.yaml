@@ -29,9 +29,12 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
     steps:
+      # main, not the dispatched commit: a release queued behind the other unit's would otherwise
+      # commit on a stale tip and its push to main would be rejected
       - name: Checkout repository
         uses: actions/checkout@v7 # zizmor: ignore[artipacked]
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Install git-cliff
