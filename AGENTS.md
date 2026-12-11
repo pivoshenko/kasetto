@@ -62,7 +62,7 @@ name running both - `just --list`, or the recipe table in `CONTRIBUTING.md`, for
 check` is lint + audit + test + build over both halves, and CI runs exactly those recipes (`audit-leaks` runs in CI as the `ci-leaks` job and `audit-workflows` as
 the `ci-workflows` job through zizmor-action), so a green `just
 check` locally means a green CI. `audit-leaks` (betterleaks over the git history) and `audit-workflows` (zizmor over
-`.github/workflows`, which accepts version-tag refs per `.github/zizmor.yml`) are parts of their own beside package and site. The Rust suite is hermetic - no test issues a network request, so a
+`.github/workflows`, which accepts version-tag refs per `.github/zizmor.yaml`) are parts of their own beside package and site. The Rust suite is hermetic - no test issues a network request, so a
 failure is a real failure, not a sandbox artifact.
 
 ```bash
