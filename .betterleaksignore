@@ -1,4 +1,3 @@
-# Fingerprints of verified false positives in history: placeholders, test fixtures and docs examples
 # A new false positive gets an inline betterleaks:allow comment instead, since rebase merges rewrite commit SHAs
 07a980d71bbc80e84fbfdc07fbe1a7c2f21ca19c:src/audit/mcp.rs:generic-api-key:859
 488af705c831750b8be225814b84d29b745393d2:src/mcps/mod.rs:generic-password:171
