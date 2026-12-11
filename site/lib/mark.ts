@@ -4,9 +4,8 @@
  *
  * This is the single source for every surface the mark appears on. The DOM
  * mark (app/components/brand-mark.tsx) paints it with CSS tokens; the off-DOM
- * renderers (app/icon.tsx, app/apple-icon.tsx, app/opengraph-image.tsx and the
- * README assets) take the raw-hex SVG strings from `markSvg` / `markTileSvg`,
- * because next/og cannot read CSS variables.
+ * renderers (app/icon.tsx, app/apple-icon.tsx) take the raw-hex SVG string from
+ * `markTileSvg`, because next/og cannot read CSS variables.
  *
  * The cassette is drawn flat at 64 x 40 units (the 100.4 x 63.8 mm ratio of a
  * real compact cassette), then mapped onto the isometric floor by `ISO` inside a

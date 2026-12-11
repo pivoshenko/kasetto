@@ -81,7 +81,6 @@ function loadFont(file: string) {
 
 export default function OpengraphImage() {
   const regular = loadFont("jetbrains-mono-400.ttf");
-  const semibold = loadFont("jetbrains-mono-600.ttf");
   const bold = loadFont("jetbrains-mono-700.ttf");
   const jp = loadFont("noto-sans-jp-700.ttf");
 
@@ -201,7 +200,6 @@ export default function OpengraphImage() {
       ...size,
       fonts: [
         { name: "JetBrains Mono", data: regular, weight: 400, style: "normal" },
-        { name: "JetBrains Mono", data: semibold, weight: 600, style: "normal" },
         { name: "JetBrains Mono", data: bold, weight: 700, style: "normal" },
         { name: "Noto Sans JP", data: jp, weight: 700, style: "normal" },
       ],

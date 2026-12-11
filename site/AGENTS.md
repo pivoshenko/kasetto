@@ -23,9 +23,7 @@ cross units, including the generated config blocks and the update-check counters
 - A site color lives twice: as a CSS token in `site/app/styles/tokens.css` and as raw hex in
   `site/lib/palette.ts`, which the next/og icon, Apple icon, and OG image renderers read because they
   cannot resolve CSS variables. Change one without the other and the favicons drift from the page
-- The brand mark has one source, `site/lib/mark.ts`; the nav, favicons, and OG card render from it at
-  runtime. `assets/*.svg`, `public/logo.svg`, and `public/favicon.svg` are hand-made exports, not built
-  from it, and still carry the previous mark: change the mark and they stay stale until regenerated
+- The brand mark has one source, `site/lib/mark.ts`; the nav and favicons render from it at runtime
 - A `Callout` import in an MDX file shadows the site component mapped in `mdx-components.tsx`, so the
   docs render fumadocs' unstyled callout instead
 
