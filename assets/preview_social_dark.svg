@@ -3,8 +3,7 @@
   GitHub social preview (Open Graph card) for kasetto.
   Canvas: 1280×512 — the frame hugs the content at a 40px margin, so the
   README card carries no dead space. Palette mirrors the popil flavor
-  (lavender #b89cdc, yellow #d4b070) and the terminal frame from
-  `assets/demo.svg`.
+  (lavender #b89cdc, yellow #d4b070).
 
   The canvas is transparent so the README picks up the reader's GitHub theme;
   `assets/preview_social_light.svg` is the light-theme twin, so geometry edits
