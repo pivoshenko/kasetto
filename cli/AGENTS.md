@@ -1,13 +1,13 @@
 # AGENTS.md
 
-`cli/` is the Kasetto crate: edition 2024, published to crates.io as `kasetto`, shipping two binaries
+`cli/` is the Kasetto crate: edition 2024, published to [crates.io](https://crates.io) as `kasetto`, shipping two binaries
 (`kasetto` and its short alias `kst`, both calling `kasetto::run()`). It is a standalone package with its
 own `Cargo.lock`, toolchain pin, and `target/`.
 
-`cli/justfile`, cargo, and rustup all resolve from this folder, since `Cargo.toml` and
+`cli/justfile`, cargo, and [rustup](https://github.com/rust-lang/rustup) all resolve from this folder, since `Cargo.toml` and
 `rust-toolchain.toml` sit here. A bare module path such as `model/types.rs` is under `cli/src/`, a bare
 file such as `Cargo.toml` is in `cli/`, and a path like `site/...` starts at the repo root. The root
-`AGENTS.md` holds the repo map, the docs list, and the rules that cross units; setup and the `just`
+`AGENTS.md` holds the repo map, the docs list, and the rules that cross units; setup and the [`just`](https://github.com/casey/just)
 recipes are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ## Never
@@ -41,7 +41,7 @@ recipes are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
   directory module, "Package that contains ..."
 - Edition 2024 on the 1.96.0 toolchain pinned in `rust-toolchain.toml`. The lint policy lives in
   `Cargo.toml` `[lints]`: `clippy::all` is denied, `unwrap_used` / `expect_used` / `panic` are denied
-  outside tests (`clippy.toml` allows them in tests), and `just lint` runs Clippy with `-D warnings`,
+  outside tests (`clippy.toml` allows them in tests), and `just lint` runs [Clippy](https://github.com/rust-lang/rust-clippy) with `-D warnings`,
   so a warning is a build failure. `unsafe_code` is `deny`, not `forbid`, because edition 2024 made
   `std::env::set_var` / `remove_var` unsafe: the only unsafe blocks are in `cli.rs::resolve_plain` and
   the test-only `fsops::set_test_env` / `remove_test_env`, each with a targeted `#[allow(unsafe_code)]`
@@ -136,7 +136,7 @@ user's existing CLI session.
 threshold type the CLI flags and `audit.fail-on` share, so `safe` is never a threshold. Targets come from
 the lock: skills are looked up on skills.sh (`audit/skills_sh.rs`, `github.com` sources only, repo-level
 verdicts), and each MCP server's definition is read back from the agent config and judged by the offline
-rules in `audit/mcp.rs`; for the npm/PyPI package it launches, deps.dev (`audit/deps_dev.rs`) first
+rules in `audit/mcp.rs`; for the npm/[PyPI](https://pypi.org) package it launches, deps.dev (`audit/deps_dev.rs`) first
 resolves the version a floating launch runs, then OSV (`audit/osv.rs`) is queried for that version and
 deps.dev for deprecation and the source repo's Scorecard. Lookups run on a dedicated I/O pool, deduped
 per package and per repo within a run, through a 24h TTL cache in `audit/cache.rs` that `kst clean`

@@ -57,33 +57,35 @@ Concrete examples, API sketches, UI mockups, or references are helpful when rele
 
 ### Local Development
 
-The repository has two units, each with its own `justfile`, `AGENTS.md` and `README.md`: `cli/` is the Rust crate and `site/` the kasetto.dev Next.js app. The CLI needs rustup, which installs the Rust 1.96.0 toolchain pinned in `cli/rust-toolchain.toml` (with rustfmt and Clippy) on first use, and `cargo-deny` for `cli::audit` (`cargo install cargo-deny`). The site needs Node.js 26 (pinned in `site/.node-version`) and pnpm (pinned by `packageManager` in `site/package.json`). The repo-wide audits need `betterleaks` and `zizmor` (`brew install betterleaks zizmor`). This project uses [`just`](https://github.com/casey/just) as its task runner. Run a unit's recipe from the root as `just cli::<recipe>` or `just site::<recipe>`, or as `just <recipe>` inside that folder. Run `just --list` for the full set; these are the ones you need day to day:
+This project needs [rustup](https://github.com/rust-lang/rustup) and [`cargo-deny`](https://github.com/EmbarkStudios/cargo-deny) for the CLI, [Node.js](https://nodejs.org) 26 and [pnpm](https://pnpm.io) for the site, and [`betterleaks`](https://github.com/betterleaks/betterleaks) and [`zizmor`](https://github.com/zizmorcore/zizmor) for the repository-wide audits. The repository has two units, each with its own `justfile`, `AGENTS.md` and `README.md`: `cli/` is the Rust crate and `site/` the kasetto.dev [Next.js](https://github.com/vercel/next.js) app. rustup installs the Rust 1.96.0 toolchain pinned in `cli/rust-toolchain.toml` (with [rustfmt](https://github.com/rust-lang/rustfmt) and [Clippy](https://github.com/rust-lang/rust-clippy)) on first use, and `cargo-deny` is installed with `cargo install cargo-deny` for `just cli::audit`. Node.js is pinned in `site/.node-version` and pnpm by `packageManager` in `site/package.json`. Install the audit tools with `brew install betterleaks zizmor`.
+
+This project uses [`just`](https://github.com/casey/just) as its task runner. Run a unit's recipe from the root as `just cli::<recipe>` or `just site::<recipe>`, or as `just <recipe>` inside that folder. Run `just --list` for the full set; these are the ones you need day to day:
 
 | Command | What it does |
 | --- | --- |
-| `install` | Runs `cli::install` and `site::install` |
-| `cli::install` | Fetches the crate dependencies |
-| `site::install` | Installs the site's Node dependencies |
-| `format` | Runs `cli::format` and `site::format` |
-| `cli::format` | Applies Clippy fixes and rustfmt in place |
-| `site::format` | Applies Biome fixes and formatting in place |
-| `lint` | Runs `cli::lint` and `site::lint` |
-| `cli::lint` | Checks rustfmt and Clippy, failing on any warning |
-| `site::lint` | Checks Biome and `tsc` without writing |
-| `test` | Runs `cli::test` and `site::test` |
-| `cli::test` | Runs the Rust test suite |
-| `site::test` | Runs the site's Vitest suite |
-| `audit` | Runs `cli::audit`, `site::audit`, `audit-leaks`, and `audit-workflows` |
-| `cli::audit` | Checks licences, advisories, and banned crates with cargo-deny |
-| `site::audit` | Checks the site's Node dependencies for known vulnerabilities |
-| `audit-leaks` | Scans the git history for leaked secrets with betterleaks |
-| `audit-workflows` | Audits `.github/workflows` with zizmor |
-| `check` | Runs `lint`, `audit`, and `test` |
-| `refresh` | Runs `install`, `update`, `format`, then `check` |
-| `update` | Runs `cli::update` and `site::update` |
-| `cli::update` | Refreshes `cli/Cargo.lock` within the `Cargo.toml` requirements |
-| `site::update` | Upgrades the site's Node dependencies |
-| `site::run-dev-server` | Serves the site locally in development mode |
+| `just install` | Runs `cli::install` and `site::install` |
+| `just cli::install` | Fetches the crate dependencies |
+| `just site::install` | Installs the site's Node dependencies |
+| `just format` | Runs `cli::format` and `site::format` |
+| `just cli::format` | Applies Clippy fixes and rustfmt in place |
+| `just site::format` | Applies [Biome](https://github.com/biomejs/biome) fixes and formatting in place |
+| `just lint` | Runs `cli::lint` and `site::lint` |
+| `just cli::lint` | Checks rustfmt and Clippy, failing on any warning |
+| `just site::lint` | Checks Biome and `tsc` without writing |
+| `just test` | Runs `cli::test` and `site::test` |
+| `just cli::test` | Runs the Rust test suite |
+| `just site::test` | Runs the site's [Vitest](https://github.com/vitest-dev/vitest) suite |
+| `just audit` | Runs `cli::audit`, `site::audit`, `audit-leaks`, and `audit-workflows` |
+| `just cli::audit` | Checks licences, advisories, and banned crates with cargo-deny |
+| `just site::audit` | Checks the site's Node dependencies for known vulnerabilities |
+| `just audit-leaks` | Scans the git history for leaked secrets with betterleaks |
+| `just audit-workflows` | Audits `.github/workflows` with zizmor |
+| `just check` | Runs `lint`, `audit`, and `test` |
+| `just refresh` | Runs `install`, `update`, `format`, then `check` |
+| `just update` | Runs `cli::update` and `site::update` |
+| `just cli::update` | Refreshes `cli/Cargo.lock` within the `Cargo.toml` requirements |
+| `just site::update` | Upgrades the site's Node dependencies |
+| `just site::run-dev-server` | Serves the site locally in development mode |
 
 cargo and rustup run from `cli/`, where `cli/rust-toolchain.toml` pins the toolchain, and the build lands in `cli/target/`. The Rust suite is hermetic: no test issues a network request, so a failure is a real failure, not a sandbox artifact. To run part of it, from `cli/`:
 
@@ -95,14 +97,14 @@ cargo test -- --nocapture                      # keep stdout
 
 `cli/kasetto.example.yaml` is the single source of truth for the config blocks in `README.md`, `site/content/docs/configuration.mdx`, and the site hero in `site/app/components/feature-tabs.tsx`. After editing it, run `node scripts/sync-config-example.mjs` from the root, then `just site::format`; `node scripts/sync-config-example.mjs --check` exits non-zero on drift.
 
-1. Fork the repository and create a branch for your change
-2. Set up the project with `just install`, then make your change
-3. Run `just check` and fix anything it reports before opening a pull request
+1. Fork the repository and clone your fork locally
+2. Create a branch using the naming pattern described below
+3. Run `just install`, make your changes, then run `just check` before opening a pull request
 
 > [!IMPORTANT]
 > Behavioral code changes should include or update tests.
 
-The CI, release and deploy workflows, tags and units, and the audit exceptions are in [`docs/deployment/ci_cd.md`](docs/deployment/ci_cd.md).
+What CI runs, how the CLI and the site are tagged, released and deployed, and the audit exceptions are in [`docs/deployment/ci_cd.md`](docs/deployment/ci_cd.md).
 
 ### Branches
 
@@ -134,7 +136,7 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 ```
 
 - **type** - one of the prefixes from the table below
-- **scope** - the module, command, or area being changed (e.g. `sync`, `mcps`, `github`, `landing`, `config`); omit when the change is truly cross-cutting.
+- **scope** - the module, command, or area being changed (e.g. `sync`, `cli`, `site`, `mcps`, `github`, `config`); omit when the change is truly cross-cutting
 - **subject** - imperative mood, lowercase, no trailing period, 72 characters or fewer
 - **body** - optional; use it to explain *why*, not *what*; wrap at 72 characters
 
@@ -149,11 +151,12 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 | `test`     | Adding, updating, or fixing tests without changing production code                                      |
 | `chore`    | Maintenance tasks that don't affect source code or tests (dependency bumps, config tweaks, .gitignore)  |
 | `ci`       | Changes to CI/CD configuration and scripts (GitHub Actions, workflows, pipelines)                       |
-| `build`    | Changes to the build system or external dependencies (Cargo.toml, build scripts, Makefile)              |
+| `build`    | Changes to the build system or external dependencies (manifests, build scripts, justfile)               |
 | `perf`     | A code change that improves performance without altering functionality                                  |
 | `style`    | Formatting-only changes (whitespace, semicolons, linting) with no logic changes                         |
 | `design`   | Changes to visual or UI design assets and layout                                                        |
 | `revert`   | Reverts a previous commit (reference the reverted commit hash in the body)                              |
+| `release`  | The version and changelog commit the Release workflow creates; never written by hand                    |
 
 **Examples**
 

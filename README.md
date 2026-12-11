@@ -40,7 +40,7 @@ Kasetto is a **community-first** project for a different problem: **declarative,
 - **Speed**: built in Rust. It hashes content and diffs a lock file so only what changed gets touched, and full syncs finish in seconds
 - **Universal**: one static binary for macOS, Linux, and Windows. Install as `kasetto`, run as `kst`. CI-friendly with `--json` output and real exit codes
 
-> Inspired by [cargo](https://github.com/rust-lang/cargo) and [uv](https://github.com/astral-sh/uv): the same lock-first, declarative, CLI-only ergonomics, applied to AI agent skills.
+> Inspired by [cargo](https://github.com/rust-lang/cargo) and [uv](https://docs.astral.sh/uv): the same lock-first, declarative, CLI-only ergonomics, applied to AI agent skills.
 
 ## Install
 

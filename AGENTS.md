@@ -6,9 +6,9 @@ forges, transforms them into each agent's native format, installs them, and reco
 installed in `kasetto.lock`. The repository has two independent units, wired together only by the root
 `justfile`, CI, and the files listed under Where the Units Meet:
 
-- `cli/` - the Rust crate published to crates.io, shipping two binaries (`kasetto` and its short alias
+- `cli/` - the Rust crate published to [crates.io](https://crates.io), shipping two binaries (`kasetto` and its short alias
   `kst`, both calling `kasetto::run()`). Its rules live in `cli/AGENTS.md`
-- `site/` - kasetto.dev, the Next.js landing page and documentation site. Its rules live in `site/AGENTS.md`
+- `site/` - kasetto.dev, the [Next.js](https://github.com/vercel/next.js) landing page and documentation site. Its rules live in `site/AGENTS.md`
 
 This file holds the map and the rules that cross units.
 
@@ -19,7 +19,7 @@ This file holds the map and the rules that cross units.
   lock, sources, transforms, secrets, and the security audit
 - `site/AGENTS.md` - the site's rules and silent failure modes
 - `cli/README.md` and `site/README.md` - what each unit is and how its folder is laid out
-- `CONTRIBUTING.md` - requirements and setup, the `just` command table, branch and commit conventions, and the pull request gate
+- `CONTRIBUTING.md` - requirements and setup, the [`just`](https://github.com/casey/just) command table, branch and commit conventions, and the pull request gate
 - `docs/deployment/ci_cd.md` - the CI, release and deploy workflows, tags and units, changelog generation, and the audit exceptions
 - `site/content/docs/` - the user documentation published at kasetto.dev/docs
 
@@ -28,11 +28,11 @@ This file holds the map and the rules that cross units.
 - Never hand-edit the generated config blocks in `README.md`, the docs, or the site hero.
   `cli/kasetto.example.yaml` is the single source of truth and `scripts/sync-config-example.mjs` writes it
   into them, see `CONTRIBUTING.md`
-- Never bump a version by hand. Releases are `workflow_dispatch`-only and git-cliff resolves each
+- Never bump a version by hand. Releases are `workflow_dispatch`-only and [git-cliff](https://github.com/orhun/git-cliff) resolves each
   unit's version from the commits under its folder, bumps `cli/Cargo.toml` for the CLI, tags, and publishes
 - Never prefix a CLI tag. The CLI tags `v<version>`, because every installed copy reads GitHub's
   `releases/latest` (`kst self update` directly, the update notice through `site/lib/github.ts`) and
-  strips only the `v`, both install scripts download from the tag it returns, and the Homebrew and Scoop
+  strips only the `v`, both install scripts download from the tag it returns, and the [Homebrew](https://brew.sh) and [Scoop](https://scoop.sh)
   URLs are built on `v<version>`
 - Never mark a site release Latest. Release Site passes `--latest=false`; a Latest `site/v<version>`
   would hand that tag to every installed CLI
@@ -57,7 +57,7 @@ This file holds the map and the rules that cross units.
 API) for the newest version once per 24h, which is also the project's only active-install metric.
 `cli/src/commands/self_update.rs` keeps its own `fetch_latest_release` against GitHub because it needs the release
 asset list - the two are deliberately separate, so never collapse them. `KASETTO_NO_UPDATE_CHECK`
-opts out. On the site, `site/lib/stats.ts` holds every counter (Upstash Redis via `KV_REST_API_*` or
+opts out. On the site, `site/lib/stats.ts` holds every counter ([Upstash](https://upstash.com) [Redis](https://redis.io) via `KV_REST_API_*` or
 `UPSTASH_REDIS_REST_*`), `/install` and `/install.ps1` count script downloads through
 `site/lib/install-script.ts`, `/latest` counts CLI pings, and `/stats` reads them back. All of it
 no-ops when no credentials are present, so previews and local dev still work.
@@ -68,7 +68,7 @@ Requirements, setup, and the `just` recipes are in [`CONTRIBUTING.md`](CONTRIBUT
 
 ## Conventions
 
-- Commits and branches follow `CONTRIBUTING.md`: Conventional Commits with a module/command scope
+- Commits and branches follow `CONTRIBUTING.md`: [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a module/command scope
 - Behavioral changes come with tests; interface changes update `site/content/docs/` alongside the code
 
 ## Cross-Cutting Changes

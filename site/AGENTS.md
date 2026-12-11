@@ -1,12 +1,12 @@
 # AGENTS.md
 
-`site/` is kasetto.dev: the landing page and the documentation, a Next.js App Router site on React 19 with
-fumadocs, served by Vercel project `kasetto`. Vercel skips git deploys on `main` (`vercel.json`), so the
+`site/` is kasetto.dev: the landing page and the documentation, a [Next.js](https://github.com/vercel/next.js) App Router site on React 19 with
+fumadocs, served by [Vercel](https://vercel.com) project `kasetto`. Vercel skips git deploys on `main` (`vercel.json`), so the
 Deploy Site workflow, run by hand on a released `site/v*` tag, is what deploys it to production.
 
 Paths here start at the repo root, except `public/` and `mdx-components.tsx`, which sit in `site/`. The
 root `AGENTS.md` holds the repo map, the docs list, and the rules that cross units, including the
-generated config blocks and the update-check counters. Setup and the `just` recipes are in
+generated config blocks and the update-check counters. Setup and the [`just`](https://github.com/casey/just) recipes are in
 [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ## Never
@@ -32,7 +32,7 @@ generated config blocks and the update-check counters. Setup and the `just` reci
 - The site's colors live only in `site/app/styles/tokens.css` (the DOM) and `site/lib/palette.ts` (the
   next/og renderers, which cannot read CSS variables). Every other stylesheet and component reads a token
   and derives shades with `color-mix`, never a hex, `rgb()`, or a fallback literal
-- The Vitest tests sit next to their module as `*.test.ts(x)`
+- The [Vitest](https://github.com/vitest-dev/vitest) tests sit next to their module as `*.test.ts(x)`
 
 <!-- BEGIN:nextjs-agent-rules -->
 
