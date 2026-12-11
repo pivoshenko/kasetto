@@ -51,7 +51,7 @@ jobs:
   # Never Latest: installed CLIs read releases/latest and would take site/v<version> for their own
   release:
     needs: [tag, deploy]
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: write
     steps:

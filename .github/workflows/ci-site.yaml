@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   ci-site:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

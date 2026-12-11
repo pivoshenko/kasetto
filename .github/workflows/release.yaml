@@ -120,7 +120,7 @@ jobs:
 
   release:
     needs: [tag, build]
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: write
     steps:
@@ -156,7 +156,7 @@ jobs:
 
   publish-crates:
     needs: [tag, release]
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
       id-token: write
@@ -184,7 +184,7 @@ jobs:
 
   update-homebrew:
     needs: [tag, release]
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
     steps:
@@ -264,7 +264,7 @@ jobs:
 
   update-scoop:
     needs: [tag, release]
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
     steps:

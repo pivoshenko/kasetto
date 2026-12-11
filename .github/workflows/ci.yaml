@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   ci-leaks:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
     steps:
@@ -43,7 +43,7 @@ jobs:
         run: just audit-leaks
 
   ci-workflows:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
     steps:
