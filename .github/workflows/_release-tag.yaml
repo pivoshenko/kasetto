@@ -1,7 +1,5 @@
 name: Release Tag
 
-# Called by Release CLI and Release Site. Bumps the unit's version, writes its changelog, pushes the
-# release commit and tag, and uploads the notes for the caller's release job
 on:
   workflow_call:
     inputs:
