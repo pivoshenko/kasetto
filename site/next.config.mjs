@@ -20,7 +20,7 @@ const CSP = [
   "form-action 'self'",
   `script-src 'self' 'unsafe-inline'${DEV_EVAL} https://va.vercel-scripts.com`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://backlinklog.com",
+  "img-src 'self' data: https://backlinklog.com https://static.zerochan.net",
   "font-src 'self' data:",
   "connect-src 'self' https://va.vercel-scripts.com https://vitals.vercel-insights.com",
   "worker-src 'self' blob:",

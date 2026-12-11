@@ -177,6 +177,96 @@
   border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
 }
 
+/* == Teto Easter Egg == */
+/* She peeks out of the bottom-right corner, tucked past both edges and over the back-to-top button
+   until she is sent back. The face is a round
+   crop of the artwork: the img is scaled and offset inside the circle so only her face shows */
+.teto {
+  --teto-size: 180px;
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  width: var(--teto-size);
+  transform: translate(15%, 40%);
+  animation: teto-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.teto[data-peek="out"] {
+  animation: teto-out 0.3s ease-in forwards;
+}
+
+.teto-peek {
+  position: relative;
+  display: block;
+  width: var(--teto-size);
+  height: var(--teto-size);
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid var(--fg);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 60%, transparent);
+  cursor: pointer;
+}
+
+.teto-peek img {
+  position: absolute;
+  left: -124px;
+  top: -48px;
+  max-width: none;
+  width: 354px;
+  height: 354px;
+}
+
+/* Hangs off her left side; it is a link, so it keeps the text color rather than the link color */
+.teto-bubble {
+  position: absolute;
+  right: calc(100% + var(--space-2));
+  top: var(--space-4);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  font-size: var(--fs-sm);
+  color: var(--fg);
+  white-space: nowrap;
+  animation: teto-bubble 0.3s ease-out 0.45s backwards;
+}
+
+.teto-bubble:hover {
+  color: var(--accent);
+}
+
+@keyframes teto-in {
+  from {
+    transform: translate(15%, 110%);
+  }
+}
+
+@keyframes teto-out {
+  to {
+    transform: translate(15%, 110%);
+  }
+}
+
+@keyframes teto-bubble {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Near-zero rather than none, so animationend still fires and the "out" state still unmounts */
+@media (prefers-reduced-motion: reduce) {
+  .teto,
+  .teto[data-peek="out"],
+  .teto-bubble {
+    animation-duration: 0.01ms;
+    animation-delay: 0s;
+  }
+}
+
 /* == A11y: Skip Link + Global focus-visible == */
 .skip-link {
   position: absolute;

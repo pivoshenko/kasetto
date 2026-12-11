@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { JetBrains_Mono } from "next/font/google";
 import { SITE_URL } from "@/lib/site";
 import { BackToTop } from "./components/back-to-top";
+import { Teto } from "./components/teto";
 import { TopNav } from "./components/top-nav";
 import "./globals.css";
 import "./styles/tokens.css";
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {children}
           </div>
           <BackToTop />
+          <Teto />
         </RootProvider>
         <Analytics />
         <SpeedInsights />
