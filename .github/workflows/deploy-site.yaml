@@ -31,8 +31,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          TAGS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/site/v" --jq '.[].ref' \
-            | sed -n 's|^refs/tags/\(site/v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p')
+          # Its own assignment, so a failed API call stops the step instead of reading as no tags
+          REFS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/site/v" --jq '.[].ref')
+          TAGS=$(sed -n 's|^refs/tags/\(site/v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' <<< "$REFS")
           if [[ -n "$INPUT_VERSION" ]]; then
             VERSION="${INPUT_VERSION#v}"
             if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
