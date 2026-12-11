@@ -1,31 +1,25 @@
 ---
 title: "CI & Automation"
-description: "Validate kasetto.yaml in CI, catch config drift with --frozen, and keep team AI environments reproducible."
+description: "Validate kasetto.yaml in CI, catch drift with --locked, and keep team AI environments reproducible."
 ---
 
-**When you need this:** You want to validate `kasetto.yaml` in CI, keep team environments reproducible, or integrate Kasetto into scripts.
-
-**What you'll learn:**
-
-- Recommended flags (`--dry-run`, `--json`, `--color never`, `--quiet`)
-- Exit-code expectations
-- A GitHub Actions example
+Use these flags to run Kasetto in CI and scripts.
 
 ## Recommended Commands
 
 ### Enforce the Locked Versions
 
-If you commit `kasetto.lock` (recommended for teams, see [Cookbook](/docs/cookbook#reproducible-team-setup-commit-the-lock)), use `--locked` to install exactly what the lock pins and **never fetch new versions**:
+If you commit `kasetto.lock`, sync with `--locked`. It installs what the lock pins and never fetches new versions. See [Cookbook](/docs/cookbook#reproducible-team-setup-commit-the-lock).
 
 ```bash
 kst sync --locked
 ```
 
-`--locked` (alias `--frozen`) errors if the config needs something the lock can't satisfy, so a stale or out-of-sync lock fails the build instead of drifting. It still repairs tampered destinations locally, but never resolves moving refs or downloads new content. Codex plugin installs, which can reach the network, are skipped with a warning, so a fresh runner gets them only from a sync without `--locked`.
+A stale lock fails the build. `--locked` still repairs installed files that were changed by hand. It also skips Codex plugin installs with a warning, because they can reach the network. A fresh runner gets them only from a sync without `--locked`.
 
 ### Validate Without Writing
 
-Use `--dry-run` to check that sources resolve and that the plan matches expectations without touching disk:
+`--dry-run` checks that sources resolve and prints the plan. It writes nothing:
 
 ```bash
 kst sync --dry-run
@@ -33,7 +27,7 @@ kst sync --dry-run
 
 ### JSON Output for CI Logs
 
-Use `--json` for structured logs:
+For structured logs, add `--json`:
 
 ```bash
 kst sync --dry-run --json
@@ -41,11 +35,11 @@ kst sync --dry-run --json
 
 ### Strip Colors and Animations
 
-Kasetto auto-detects non-TTY output and emits plain text, but you can force it:
+Kasetto prints plain text when the output is not a terminal. To force it, use one of these:
 
-- `--color never` (preferred)
-- `-q` / `--quiet` to suppress non-error output entirely
-- The `NO_COLOR` env var is honored
+- `--color never`
+- `-q` or `--quiet`, which also hides everything except errors
+- The `NO_COLOR` environment variable
 
 ```bash
 kst sync --dry-run --color never
@@ -53,13 +47,13 @@ kst sync --dry-run --color never
 
 ## Exit Codes
 
-Kasetto is designed to keep going when individual skills are missing/broken in a source, but failures that prevent reading sources/configs are treated as errors.
+If Kasetto cannot read the config, it stops with an error. A broken asset does not stop the run, and the other assets still sync. The exit code is non-zero if any asset ended up broken or failed, or if the [audit gate](/docs/configuration#audit) failed.
 
-If you're depending on strict enforcement in CI, pair `--dry-run` with `--json` and enforce policy in the CI step based on the report.
+To enforce your own policy, read the `--json` report in a later CI step.
 
 ## GitHub Actions Example
 
-This validates a repository's `kasetto.yaml` (project scope) without writing changes:
+This workflow checks a repository's project-scoped `kasetto.yaml` and writes nothing:
 
 ```yaml
 name: kasetto

@@ -7,11 +7,11 @@ import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 
 ## Installation Methods
 
-Pick whichever method works for you: standalone installer, package manager, or straight from source.
+Install Kasetto with the standalone installer, a package manager, or from source.
 
 ### Standalone Installer
 
-The quickest way to get started. Downloads and installs the binary in one command:
+The installer downloads the binary and installs it in one command:
 
 <Tabs items={['macOS and Linux', 'Windows']}>
   <Tab value="macOS and Linux">
@@ -28,14 +28,11 @@ The quickest way to get started. Downloads and installs the binary in one comman
     PS> powershell -ExecutionPolicy Bypass -c "irm kasetto.dev/install.ps1 | iex"
     ```
 
-    Changing the [execution policy](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies) allows running a script from the internet.
+    The [execution policy](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies) change lets PowerShell run a script from the internet.
   </Tab>
 </Tabs>
 
-<Callout type="tip">
-
-
-The installation script may be inspected before use:
+To inspect the script before you run it:
 
 <Tabs items={['macOS and Linux', 'Windows']}>
   <Tab value="macOS and Linux">
@@ -50,10 +47,7 @@ The installation script may be inspected before use:
   </Tab>
 </Tabs>
 
-Alternatively, binaries can be downloaded directly from [GitHub Releases](#github-releases).
-
-</Callout>
-The binary lands in `~/.local/bin` by default. Override it with environment variables:
+The installer puts the binary in `~/.local/bin`. To change that, set these environment variables:
 
 | Variable              | Description            | Default                                                      |
 | --------------------- | ---------------------- | ------------------------------------------------------------ |
@@ -62,15 +56,13 @@ The binary lands in `~/.local/bin` by default. Override it with environment vari
 
 ### Homebrew
 
-Available via a Homebrew tap:
-
 ```bash
 brew install pivoshenko/tap/kasetto
 ```
 
 ### Scoop
 
-Available via a Scoop bucket on Windows:
+On Windows, add the Kasetto bucket and install:
 
 ```bash
 scoop bucket add kasetto https://github.com/pivoshenko/scoop-bucket
@@ -79,25 +71,17 @@ scoop install kasetto
 
 ### Cargo
 
-Available on [crates.io](https://crates.io):
+Kasetto is on [crates.io](https://crates.io). Cargo builds it from source, so you need a Rust toolchain:
 
 ```bash
 cargo install kasetto
 ```
 
-<Callout type="info">
-
-
-This builds from source, so you'll need a compatible Rust toolchain.
-
-</Callout>
 ### GitHub Releases
 
-Binaries for every supported platform are attached to each [GitHub Release](https://github.com/pivoshenko/kasetto/releases).
+Each [GitHub Release](https://github.com/pivoshenko/kasetto/releases) has binaries for every supported platform.
 
 ### From Source
-
-Clone and install with Cargo:
 
 ```bash
 git clone https://github.com/pivoshenko/kasetto && cd kasetto
@@ -106,13 +90,13 @@ cargo install --path cli
 
 ## Upgrading
 
-If you used the standalone installer, updating is a one-liner:
+If you used the standalone installer, run:
 
 ```bash
 kst self update
 ```
 
-For Homebrew or Cargo installs, use the package manager's own upgrade command. For example, with Cargo:
+Otherwise, use your package manager's upgrade command. With Cargo, run:
 
 ```bash
 cargo install kasetto
@@ -120,13 +104,7 @@ cargo install kasetto
 
 ## Shell Autocompletion
 
-<Callout type="tip">
-
-
-You can run `echo $SHELL` to help determine your shell.
-
-</Callout>
-To get tab completions for `kst`, add one of these to your shell config:
+To enable tab completion for `kst`, add the line for your shell to its config. To find your shell, run `echo $SHELL`.
 
 <Tabs items={['Bash', 'Zsh', 'fish', 'PowerShell']}>
   <Tab value="Bash">
@@ -154,8 +132,8 @@ To get tab completions for `kst`, add one of these to your shell config:
   </Tab>
 </Tabs>
 
-Then restart your shell or source the config file.
+Then restart your shell or source its config file.
 
 ## Next Steps
 
-Check out the [quick start](/docs/index), or jump straight to the [configuration reference](/docs/configuration) if you already know what you want.
+Follow the [quick start](/docs), or go to the [configuration reference](/docs/configuration).

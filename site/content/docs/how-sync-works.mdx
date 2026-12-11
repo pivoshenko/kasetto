@@ -1,93 +1,58 @@
 ---
 title: "How Sync Works"
-description: "How kst sync resolves sources, hashes content, diffs against kasetto.lock, and writes only what actually changed."
+description: "How kst sync uses kasetto.lock to install, update, and remove assets, and what it never touches."
 ---
 
-A look at what `kst sync` actually does: how skills are installed, how MCP configs are merged, what gets overwritten, and what's always left alone.
+`kst sync` installs the assets that `kasetto.yaml` declares and records them in `kasetto.lock`. On the next run, it compares each source with the lock and writes only what changed.
 
 ## Sync Flow
 
-```
-1. Load config (`$KASETTO_CONFIG` → `./kasetto.yaml` → `source:` in `$XDG_CONFIG_HOME/kasetto/config.yaml` → `$XDG_CONFIG_HOME/kasetto/kasetto.yaml`, or explicit `--config` path/URL)
-2. Load lock file (kasetto.lock)
-3. Sync skills
-   a. For each skill source: decide whether a fetch is needed (the lock pins it and the destinations already match → no network)
-   b. Materialize (download if remote) only when a fetch is needed
-   c. Discover skills in source directory
-   d. For each skill: hash → compare to lock → copy if changed
-   e. Remove skills no longer in config
-4. Sync commands
-   a. For each command source: decide whether a fetch is needed (the lock pins it and the destination files already exist → no network)
-   b. Materialize (download if remote) only when a fetch is needed
-   c. Discover commands in source, transform into each agent's native format
-   d. For each command: hash → compare to lock → write if changed
-   e. Remove commands no longer in config
-5. Sync subagents
-   a. For each subagent source: decide whether a fetch is needed (the lock pins it and the destination files already exist -> no network)
-   b. Materialize (download if remote) only when a fetch is needed
-   c. Discover subagents in source, transform into each tool's native format, warn about dropped fields
-   d. For each subagent: hash -> compare to lock -> write if changed
-   e. Remove subagents no longer in config
-6. Sync MCPs
-   a. For each MCP source: decide whether a fetch is needed (the lock pins it and its servers are already present in the agent settings → no network)
-   b. Materialize (download if remote) only when a fetch is needed
-   c. Discover MCP pack files in source
-   d. For each pack: hash → compare to lock → merge into agent settings if changed
-   e. Remove MCP entries no longer in config
-7. Sync plugins
-   a. For each plugin source: decide whether a fetch is needed (the lock pins every plugin and the ref has not moved -> no network; drift in a tool's settings or in Codex never needs one)
-   b. Materialize (download if remote) only when a fetch is needed, and read the marketplace name and plugins from .claude-plugin/marketplace.json (Grok-only configs also accept .grok-plugin/marketplace.json)
-   c. For each plugin: hash -> compare to lock -> declare the marketplace and enable the plugin in each tool's settings if changed or missing; for Codex, run codex plugin marketplace add and codex plugin add unless config.toml and the plugin cache show it installed. Grok Build uses its own CLI to register the marketplace and install the plugin in global scope
-   d. Remove plugin keys and marketplace entries no longer in config (Codex and Grok Build uninstall through their CLIs)
-8. Save lock file and report (unless --dry-run)
-```
+`kst sync` runs these steps in order:
+
+1. Read the config. [Config Discovery](/docs/configuration#config-discovery) lists where Kasetto looks for it
+2. Read `kasetto.lock` for the scope
+3. Sync each asset kind: skills, commands, subagents, instructions, MCPs, and plugins
+4. Audit the installed assets, if the [audit gate](/docs/configuration#audit) is on
+5. Save the lock and print the report
+
+Every source of every kind goes through the same steps in step 3:
+
+1. Check the lock. If it pins the source and the installed copies still match, Kasetto skips the download
+2. Download the source if needed, or read it from disk if it is a local directory
+3. Find the assets that the config selects, and convert each one into the format of every target agent
+4. Install each asset that is new or changed since the lock
+5. Remove the assets that the config no longer lists
+
+With `--dry-run`, Kasetto prints what it would install, update, and remove. It writes nothing, not even the lock.
 
 ## Skills: Copy and Replace
 
-Skills are plain directories with a `SKILL.md` file (see [writing skills](/docs/writing-skills)). On each sync, Kasetto:
+A skill is a directory with a `SKILL.md` file. See [writing skills](/docs/writing-skills). Kasetto looks for skills in three places under the source root, or under `sub-dir` if you set it:
 
-- **Resolves** the source root (optionally via `sub-dir`)
-- **Discovers** skills from:
-  - A top-level `SKILL.md` in the resolved root
-  - Root-level subdirectories with `SKILL.md`
-  - `skills/<name>/SKILL.md`
-- **Hashes** the source skill directory
-- **Compares** the hash to the lock file. If unchanged, the skill is skipped
-- **Copies** the entire directory to the destination, replacing any previous version (including
-  symlinked files/directories inside the skill)
-- **Removes** skill directories that are no longer listed in the config
+- `SKILL.md` at the root, which makes the root itself a skill
+- `<name>/SKILL.md`
+- `skills/<name>/SKILL.md`
 
-Skills are fully replaced on update. There are no partial merges.
+When a skill changes, Kasetto replaces its whole directory, symlinks included. It never merges files.
 
 ## MCPs: Discovery and Additive Merge
 
-Kasetto auto-discovers MCP pack files in the source:
+Kasetto reads MCP servers from these files in the source. To pick specific files, list them under `mcps:`.
 
-1. `.mcp.json` at the source root
-2. `mcp.json` at the source root
-3. Any `.json` file inside the `mcps/` subdirectory
+1. `.mcp.json` at the root
+2. `mcp.json` at the root
+3. Every `.json` file in `mcps/`
 
-Each file must contain a `mcpServers` JSON object. Use a `mcps:` list to pick specific files instead of discovering all.
+Each file holds a `mcpServers` object. Kasetto adds each server to the settings file of every target agent that supports MCP, such as `.claude.json` or `.cursor/mcp.json`. It never overwrites a server that is already there, whether Kasetto or you added it.
 
-Server entries are merged into each selected agent's native settings file (e.g., `.claude.json`,
-`.cursor/mcp.json`) when that agent supports MCP. The merge follows two rules:
+As a result:
 
-1. **New entries are added.** If the settings file doesn't have a server with that name, it's
-   inserted
-2. **Existing entries are never overwritten.** If a server name already exists, whether added by
-   Kasetto or by hand, Kasetto leaves it untouched
-
-In practice, this means:
-
-- **Manual edits are safe.** If you add API keys, environment variables, or tweak server settings
-  after a sync, those changes survive future syncs
-- **Re-sync is idempotent.** Running `sync` twice with the same config produces the same result
-- **First write wins.** If two sources define a server with the same name, only the first one is
-  installed
+- Your edits to an installed server, such as API keys or environment variables, survive later syncs
+- If two sources define a server with the same name, the first source wins
 
 ### Supported Config Formats
 
-Kasetto auto-detects the right format for each agent:
+Kasetto writes each agent's own format:
 
 | Format               | Used by                                          | Target file example                |
 | -------------------- | ------------------------------------------------ | ---------------------------------- |
@@ -98,120 +63,73 @@ Kasetto auto-detects the right format for each agent:
 | Grok TOML            | Grok Build                                       | `.grok/config.toml`                |
 | ZCode JSON           | ZCode (nested `mcp.servers`)                     | `.zcode/cli/config.json`           |
 
-All formats follow the same additive-merge rules.
-
 ## Change Detection
 
-Kasetto uses SHA-256 hashes so it only does work when something actually changed:
+Kasetto hashes each source with SHA-256 and compares the hash with the lock. It skips an asset when the hash matches and the installed copy is intact:
 
-- **Skills:** The entire skill directory is hashed. If the hash matches the lock file, the skill is
-  skipped
-- **Commands, subagents, and instructions:** The source file is hashed. When the source is read, it
-  is skipped only if the hash matches **and** every destination holds exactly what the source renders
-  to (for a shared file like `CLAUDE.md`, its managed block), so an installed file that differs is
-  rewritten
-- **MCP packs:** The pack file is hashed. If the hash matches **and** its server names, the ones
-  last merged, are all still present in the target settings, the pack is skipped
-- **Plugins:** Each plugin's marketplace entry is hashed, plus its directory when it lives inside the
-  marketplace repository. If the hash matches **and** every settings file still enables it (and Codex
-  still has it enabled and cached), the plugin is skipped
-
-This keeps re-sync fast: unchanged sources require no file I/O beyond reading the lock.
+| Kind                              | What Kasetto hashes                                                                        | What must also hold                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Skills                            | The skill directory                                                                        | The installed directory matches the lock                                                  |
+| Commands, subagents, instructions | The source file                                                                            | Every destination holds what the source renders to. In a shared file such as `CLAUDE.md`, that is the managed block |
+| MCPs                              | The pack file                                                                              | Every server from the last merge is still in the settings file                            |
+| Plugins                           | The marketplace entry, plus the plugin directory if it is inside the marketplace repository | Every settings file still enables the plugin, and Codex still has it enabled and cached   |
 
 ## The Lockfile Contract
 
-`kasetto.lock` is a real lockfile, in the same spirit as `Cargo.lock`, `package-lock.json`, or `go.sum`. It pins exactly which skills, commands, subagents, instructions, and MCP assets were installed and which plugins were enabled (by source, revision, destination, and content hash), so anyone who runs `kst sync` against the same config and lock gets an identical setup.
-
-Where it lives depends on the scope:
+`kasetto.lock` records every installed asset: its source, revision, destination, and content hash. Like `Cargo.lock`, it gives everyone who syncs the same config the same setup.
 
 | Scope   | Location                                                                               |
 | ------- | -------------------------------------------------------------------------------------- |
 | Global  | `$XDG_DATA_HOME/kasetto/kasetto.lock` (default: `~/.local/share/kasetto/kasetto.lock`) |
 | Project | `./kasetto.lock` in the project root                                                   |
 
-The lock is also how Kasetto knows what to remove when you drop a source from the config or run `kst clean`. You generally won't need to touch it by hand.
-
-**Skills** are tracked by a composite key (`source::skill-name`) along with their destination path and hash.
-
-**MCPs** are tracked as assets with the server names they installed (e.g., `destination: "git-tools,airflow"`). Only these tracked names are removed during cleanup.
-
-**Plugins** are tracked as a `plugin` entry per enabled plugin, a `plugin-marketplace` entry per marketplace Kasetto declared, holding a hash of the `source` it wrote, and a `codex-marketplace` entry per marketplace Kasetto added to Codex, holding a hash of the table Codex wrote. A marketplace you declared or added yourself is never recorded. Grok Build keeps machine-local install and marketplace ownership beside the global lock. See [Plugins](/docs/plugins#ownership).
-
-<Callout type="info">
-
-Kasetto never touches entries it didn't install. Manually added servers, skills from other tools, or entries from a different scope are always left alone.
-
-</Callout>
+Kasetto removes only what the lock records. A skill, MCP server, or plugin that you added yourself is never touched. [Plugins](/docs/plugins#ownership) explains how plugin marketplaces are tracked.
 
 ### Commit It
 
-For project scope, commit **both** `kasetto.yaml` and `kasetto.lock`. The config says *what* you want; the lock says *exactly which versions* everyone gets. The lock is deterministic and portable by design:
+For project scope, commit both `kasetto.yaml` and `kasetto.lock`. The config says what you want, and the lock pins exactly what everyone gets.
 
-- Destination paths are stored **relative to the scope root**, so the file is identical on every machine and diffs cleanly in review
-- It contains **no timestamps or machine-specific data**, so nothing run-specific leaks in
+The lock stores destinations relative to the scope root and holds no timestamps, so it is the same on every machine. A custom absolute `destination:` is stored as is, which ties the lock to that machine.
 
-Machine-local runtime state (last-run report, per-skill install times used by `kst list` and `kst doctor`) lives separately under `$XDG_CACHE_HOME/kasetto/runtime/` and is **never committed**. It is safe to delete and regenerates on the next sync.
-
-<Callout type="info">
-
-A custom **absolute** `destination:` stays non-portable by design. An absolute path can't be relativized, so it's stored as-is. Use a relative `destination:` (or the defaults) if you want the lock to travel between machines.
-
-</Callout>
+Machine-local state, such as the last report and the install times that `kst list` and `kst doctor` show, lives in `$XDG_CACHE_HOME/kasetto/runtime/`. Don't commit it. Kasetto recreates it on the next sync.
 
 ### How `sync` Honors the Lock
 
-| Command                            | Behavior                                                                                                                              |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `kst sync`                         | Installs exactly what the lock pins. If the on-disk destinations already match the locked hashes, **no network fetch happens**, and moving refs like a branch are not re-resolved. |
-| `kst sync --update` (`-u`)         | Re-resolves branch / default-HEAD sources, downloads the latest, and rewrites the pins (hash + revision) in the lock.                |
-| `kst sync --update <name>`         | Updates only the selected entries; everything else is honored from the lock. (Naming one skill re-resolves its whole source.)        |
-| `kst sync --update-local`          | Re-resolves every **local-path** source (a `source:` that is a directory, not a URL) and rewrites its pins, no names needed. Remote sources are untouched. |
-| `kst sync --locked` / `--frozen`   | Strict mode for CI: installs from the lock and **never fetches**. A local-path source is read from disk and must still match its locked hashes. Errors only if the config needs something the lock can't satisfy, or a local-path source changed since the lock. |
+| Command                          | Behavior                                                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `kst sync`                       | Installs what the lock pins. Skips the download when the installed copies match, and never checks whether a branch moved   |
+| `kst sync --update` (`-u`)       | Fetches the latest commit of every source that tracks a branch, and updates the lock                                                |
+| `kst sync --update <name>`       | Updates only the named entries. Naming one skill updates its whole source                                                  |
+| `kst sync --update-local`        | Rereads every local directory source and updates its pins. Remote sources stay pinned                                      |
+| `kst sync --locked` (`--frozen`) | Never downloads. Fails if the config needs something the lock lacks, or if a local directory source changed since the lock |
 
-A plain `kst sync` always re-hashes the destination contents locally (cheap, no network) and repairs any tampered or missing copy from the lock, but it will not phone home to check whether an upstream branch moved. That is what `--update` is for. `--update` and `--locked` together are contradictory and rejected; so are `--update-local` and `--locked`.
+A plain `kst sync` rehashes the installed copies and restores any that are missing or modified. `--locked` cannot be combined with `--update` or `--update-local`.
 
-Local directory sources are pinned by the lock exactly like remote ones: edit a skill under `./skills/` and a plain sync still serves the locked copy. `--update-local` is the escape hatch scoped to just those sources. It re-reads every local directory and rewrites its pins while leaving remote branch pins alone, so shipping your own edits never drags in upstream churn. Combine it with `--update <name>` to refresh a named remote in the same run.
+The lock pins local directory sources too. If you edit a skill under `./skills/`, a plain sync still installs the locked copy. To install your edits without updating remote sources, run `kst sync --update-local`.
 
 ### Wildcards Are Frozen to the Locked Set
 
-When a source uses `skills: "*"`, a plain `kst sync` installs exactly the set recorded in the lock, not whatever the source currently contains. New skills added upstream and skills removed upstream are only reflected after `kst sync --update`, which re-discovers the source and prunes accordingly. This keeps the lock authoritative: the wildcard resolves the same way for every teammate until someone deliberately updates.
+With `skills: "*"`, a plain sync installs the skills that the lock records, not whatever the source holds now. To pick up skills that were added or removed upstream, run `kst sync --update`.
 
-<Callout type="warn">
-
-**One-time `updated` flood after upgrading.** A release normalizes the skill content hash across operating systems (path separators are unified before hashing). The first `kst sync` after upgrading will therefore show every skill as `updated` once as it rewrites the lock with the new hash format. This is expected and self-heals: subsequent syncs report `unchanged` again.
-
-</Callout>
 ## Removal Behavior
 
 ### Removing a Source from Config
 
-Remove a source from `kasetto.yaml` and re-sync:
+When you remove a source from `kasetto.yaml` and sync, Kasetto removes everything it installed from that source:
 
-- **Skills:** The skill directory is deleted from disk
-- **MCPs:** The specific server entries that Kasetto installed are removed from the agent's settings
-  file. The file itself is preserved
-- **Plugins:** The `enabledPlugins` keys and the marketplace entries Kasetto wrote are removed from
-  the tool's settings file. The tool keeps its own clone and cache. In Codex, Kasetto runs `codex
-  plugin remove`, which also deletes the plugin from Codex's cache, then `codex plugin marketplace
-  remove` for a marketplace it added
+- Skills, commands, and subagents: Kasetto deletes the installed files
+- Instructions: Kasetto deletes the instruction files it created, and removes its managed block from a shared file such as `CLAUDE.md`
+- MCPs: Kasetto removes the servers it added and leaves the settings file
+- Plugins: Kasetto removes the `enabledPlugins` keys and marketplace entries it wrote. In Codex, it runs `codex plugin remove`. See [Plugins](/docs/plugins#pruning-and-clean)
 
 ### `kst clean`
 
-Removes everything tracked in the lock file for the given scope:
-
-- Deletes all tracked skill directories
-- Removes all tracked MCP entries from every agent's settings file
-- Removes all tracked plugin keys and Kasetto-declared marketplace entries, and uninstalls tracked Codex and Grok Build plugins and marketplaces through their CLIs
-- Clears the lock file
-
-`--dry-run` prints what would be removed (skill destinations and MCP pack lines) without changing disk.
-
-Anything you added by hand outside the lock is never touched.
+`kst clean` removes everything that the lock records for the scope, then clears the lock. To see what it would remove first, pass `--dry-run`.
 
 ## Edge Cases
 
-**Conflicting server names across sources.** If source A and source B both define a server named `"my-server"`, source A wins (it's processed first). If you later remove source A, `"my-server"` gets removed, even though source B also wanted it. Re-sync will then install source B's version.
+**Two sources define the same server.** The first source wins. If you later remove that source, Kasetto removes the server, and the next sync installs the second source's version.
 
-**Renamed servers in upstream.** If an upstream MCP pack renames a server from `"old"` to `"new"`, Kasetto treats it as: remove `"old"` (no longer in pack) + add `"new"` (not yet in settings). The old entry is cleaned up and the new one is added.
+**An upstream pack renames a server.** Kasetto removes the old name and adds the new one.
 
-**Corrupted settings file.** If an agent's settings file is malformed JSON/TOML, the merge for that file fails and is reported as an error. The lock file isn't updated for that pack, so the next sync retries the merge automatically.
+**A settings file is malformed.** The merge into that file fails with an error. Kasetto does not update the lock for that pack, so the next sync retries the merge.

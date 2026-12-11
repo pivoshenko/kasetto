@@ -1,29 +1,13 @@
 ---
 title: "Sharing Instructions Across Repositories"
-description: "Keep one CLAUDE.md, AGENTS.md, and .cursor/rules in sync across every repository and agent, without copy-paste or symlinks."
+description: "Keep one set of CLAUDE.md, AGENTS.md, and .cursor/rules instructions in sync across every repository and agent."
 ---
 
-**When you need this:** You have coding conventions in a `CLAUDE.md`, `AGENTS.md`, or
-`.cursor/rules` and you want the same rules in every repository, on every machine, for every agent
-you use.
-
-## The Drift Problem
-
-Instruction files are per-repository by design. Once you work in more than one repository, the copies
-diverge: you fix a rule in one project's `CLAUDE.md` and the other four keep the old wording. Add a
-second agent and it doubles, because Cursor wants `.cursor/rules/*.mdc` while Claude Code wants
-`CLAUDE.md` and Codex wants `AGENTS.md`.
-
-Symlinking a shared file breaks down quickly. It cannot merge with the repository-specific content that
-belongs in the same file, it does not survive a fresh clone, and it has no notion of a version.
-
-Kasetto treats instructions as a synced asset kind, like skills and MCPs. You write each rule
-once, and `kst sync` renders it into whatever shape each agent expects.
+Instruction files such as `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules` live in each repository, so their copies drift apart. With Kasetto, you write each rule once, and `kst sync` renders it into each agent's format.
 
 ## Publish Instructions in a Repository
 
-An instruction is Markdown with optional YAML frontmatter, living in the source's `instructions/`
-directory. Any Git repository works - a dedicated one, or a folder inside a repository you already have.
+An instruction is a Markdown file with optional YAML frontmatter, in the source's `instructions/` directory. Any Git repository works.
 
 ```markdown
 ---
@@ -35,12 +19,11 @@ alwaysApply: false
 Code comments never end with a period. Docstrings keep normal sentence punctuation.
 ```
 
-Nested directories namespace with `:`, so `instructions/house/security.md` is referenced as
-`house:security`.
+A nested directory adds a `:` prefix, so `instructions/house/security.md` is named `house:security`.
 
 ## Consume Them
 
-Point a `kasetto.yaml` at the source and name the instructions you want:
+Name the instructions you want in `kasetto.yaml`:
 
 ```yaml
 agent:
@@ -61,47 +44,38 @@ Then sync:
 kst sync
 ```
 
-Or skip the hand-editing and let the CLI write the config for you:
+Or let `kst add` write the entry:
 
 ```bash
 kst add https://github.com/your-org/agent-conventions --instruction comment-punctuation
 ```
 
-Use `instructions: "*"` to take everything the source publishes.
+To take every instruction from a source, set `instructions: "*"`.
 
 ## What Lands Where
 
-One instruction becomes a different artifact per agent. There are two destination shapes:
+Each agent gets the instruction in one of two shapes:
 
 | Shape | Example agents | Result |
 | --- | --- | --- |
-| Aggregate file | Claude Code, Codex, Gemini CLI, Copilot | All instructions merge into one shared `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` |
-| Per-instruction directory | Cursor, Windsurf, Cline, Roo Code | One file per instruction, e.g. `.cursor/rules/comment-punctuation.mdc` |
+| Aggregate file | Claude Code, Codex, Gemini CLI, Copilot | All instructions merge into one shared file, such as `CLAUDE.md`, `AGENTS.md`, or `GEMINI.md` |
+| Per-instruction directory | Cursor, Windsurf, Cline, Roo Code | One file per instruction, such as `.cursor/rules/comment-punctuation.mdc` |
 
-Cursor is the only agent that gets reconstructed `description` / `globs` / `alwaysApply`
-frontmatter; the rest receive the Markdown body. The full per-agent table is in
-[supported agents](/docs/agents#instruction-destinations).
+Only Cursor gets the frontmatter. Other agents get the Markdown body. See [supported agents](/docs/agents#instruction-destinations) for every destination.
 
 ## Your Own Edits Survive
 
-Aggregate files are shared with content you wrote yourself, so Kasetto wraps each instruction it
-installs in a managed comment block:
+Kasetto wraps each instruction in an aggregate file in a managed comment block:
 
 ```markdown
-<!-- kasetto:instruction:comment-punctuation -->
+<!-- kasetto:instruction:comment-punctuation-1a2b3c4d START -->
 Code comments never end with a period. Docstrings keep normal sentence punctuation.
-<!-- /kasetto:instruction:comment-punctuation -->
+<!-- kasetto:instruction:comment-punctuation-1a2b3c4d END -->
 ```
 
-Everything outside those markers is left byte-for-byte alone. `kst remove` and `kst clean` strip
-only Kasetto's own blocks and never delete the file.
+Kasetto never changes text outside its blocks. `kst remove` and `kst clean` remove only those blocks and never delete the file.
 
-<Callout type="tip">
-
-Run `kst sync --dry-run` the first time you point Kasetto at an existing `CLAUDE.md`. It reports
-every file it would touch without writing anything.
-
-</Callout>
+Before the first sync into an existing `CLAUDE.md`, run `kst sync --dry-run` to see what would change.
 
 ## Project or Global
 
@@ -112,32 +86,27 @@ kst sync --project   # writes ./CLAUDE.md, ./.cursor/rules/
 kst sync --global    # writes ~/.claude/CLAUDE.md, ~/.cursor/rules/
 ```
 
-Org-wide conventions usually belong in global scope, with repository-specific rules layered on top in
-project scope. Configs compose with `extends`, so a team base config can carry the shared set while
-each project adds its own - see [extending another config](/docs/configuration#extending-another-config).
+Shared rules usually go in global scope, and repository rules in project scope. A project config can also extend a team base config. See [extending another config](/docs/configuration#extending-another-config).
 
 ## Updating and Rolling Back
 
-A plain `kst sync` installs exactly what `kasetto.lock` pins. To pick up new wording from a moving
-branch:
+A plain `kst sync` installs what `kasetto.lock` pins. To pick up new wording from a branch, run:
 
 ```bash
 kst sync --update
 ```
 
-Pin `ref:` to a tag or commit when you want a rule set frozen, and commit `kasetto.lock` so everyone
-on the team renders the same instructions. To roll a change back, move the `ref:` and sync again.
+To freeze a rule set, pin `ref:` to a tag or commit. To roll back, move `ref:` and sync again.
 
 ## Auditing and Removing
 
-See what is installed:
+To see what is installed, run:
 
 ```bash
 kst list --type instructions
 ```
 
-`kst doctor` additionally reports orphaned instruction blocks left in a shared `CLAUDE.md` - useful
-after someone hand-edits a file Kasetto manages. To drop one:
+`kst doctor` also reports orphaned blocks in a shared file, such as those a hand edit leaves behind. To remove an instruction, run:
 
 ```bash
 kst remove https://github.com/your-org/agent-conventions --instruction house:security
@@ -145,6 +114,6 @@ kst remove https://github.com/your-org/agent-conventions --instruction house:sec
 
 ## Next Steps
 
-- [Configuration reference](/docs/configuration#instruction-source-fields) - every field on an instruction source
-- [Supported agents](/docs/agents#instruction-destinations) - exact destination for all 24 agents
-- [Cookbook](/docs/cookbook) - team, monorepo, and multi-agent setups
+- [Configuration reference](/docs/configuration#instruction-source-fields): every field of an instruction source
+- [Supported agents](/docs/agents#instruction-destinations): the destination for each agent
+- [Cookbook](/docs/cookbook): team, monorepo, and multi-agent setups

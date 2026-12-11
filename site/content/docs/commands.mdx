@@ -1,11 +1,11 @@
 ---
 title: "CLI Command Reference"
-description: "Every Kasetto command: kst add, remove, lock, sync, list, doctor, init, clean, and self-update, with their flags and exit codes."
+description: "Every Kasetto command with its flags and exit codes."
 ---
 
 ## `kst init`
 
-Generates a starter config file: local `./kasetto.yaml` by default, or global config with `--global`.
+Creates a starter `./kasetto.yaml`. With `--global`, it writes the global config instead.
 
 ```bash
 kst init [OPTIONS]
@@ -13,20 +13,20 @@ kst init [OPTIONS]
 
 ### Options
 
-| Flag       | Description                                                                       |
-| ---------- | --------------------------------------------------------------------------------- |
-| `--global` | Write `$XDG_CONFIG_HOME/kasetto/kasetto.yaml` (or `~/.config/kasetto/kasetto.yaml`) |
-| `--force`  | Overwrite an existing config file without prompting                               |
+| Flag            | Description                                                                         |
+| --------------- | ----------------------------------------------------------------------------------- |
+| `--global`      | Write `$XDG_CONFIG_HOME/kasetto/kasetto.yaml`, or `~/.config/kasetto/kasetto.yaml`  |
+| `-f`, `--force` | Overwrite an existing config file without prompting                                 |
 
 ## `kst add`
 
-Appends a source to your local `kasetto.yaml` and syncs it in, the cargo/uv-style way to grow a config without hand-editing YAML. Comments and formatting in the file are preserved; only the targeted lists gain a new entry.
+Adds a source to the local `kasetto.yaml`, then syncs it. Comments and formatting in the file stay as they are.
 
 ```bash
 kst add <SOURCE> [OPTIONS]
 ```
 
-Kind-tagged flags `--skill`, `--mcp`, `--command`, `--instruction`, `--agent`, and `--plugin` (each repeatable) name the entries to add. Because skills, MCPs, commands, instructions, subagents, and plugins are separate lists, a single `add` can write to several of them at once, which is handy for a repository that ships more than one kind. A lone `*` value (`--skill "*"`) is a wildcard. With **no** kind flags, the source is added as `skills: "*"`.
+The kind flags `--skill`, `--mcp`, `--command`, `--instruction`, `--agent`, and `--plugin` name the entries to add. Each one is repeatable, so one `add` can write to several lists. A lone `*`, such as `--skill "*"`, adds every entry of that kind. With no kind flag, Kasetto adds the source as `skills: "*"`.
 
 ```bash
 kst add https://github.com/anthropics/skills                 # every skill in the pack
@@ -37,13 +37,13 @@ kst add https://github.com/example/pack --branch develop --no-sync
 kst add https://github.com/example/pack --dry-run             # preview the edit, don't write
 ```
 
-**Deep browse URLs.** Paste the URL you're looking at on GitHub/Gitea/GitLab, and `add` decomposes a `blob`/`tree` URL into the repository, ref, and sub-directory (and, for a `SKILL.md` link, the skill name):
+You can also paste a `blob` or `tree` URL from GitHub, Gitea, or GitLab. Kasetto splits it into the repository, the ref, and the sub-directory. For a `SKILL.md` link, it also takes the skill name:
 
 ```bash
 kst add https://github.com/mattpocock/skills/blob/main/skills/personal/edit-article/SKILL.md
 ```
 
-writes:
+This writes:
 
 ```yaml
 skills:
@@ -54,45 +54,47 @@ skills:
       - edit-article
 ```
 
-A 40-char hex ref is pinned as `ref:`; any other ref (e.g. `main`) becomes `branch:` so `--update` keeps tracking it. Explicit `--ref`/`--branch`/`--sub-dir` override the derived pieces. For example, add a `tree/` URL for the sub-dir and name the skills yourself with `--skill`.
+A 40-character hex ref becomes `ref:`. Any other ref, such as `main`, becomes `branch:`, so `--update` keeps tracking it. `--ref`, `--branch`, and `--sub-dir` override the parts taken from the URL. For a `tree` URL, name the skills with `--skill`.
+
+`<SOURCE>@<REF>` is shorthand for `--ref <REF>`. Passing it together with `--ref` or `--branch` is an error. SSH sources such as `git@host:org/repo` and URLs with a user, such as `https://user@host/repo`, are kept as written.
 
 ### Options
 
-| Flag                  | Description                                                            |
-| --------------------- | --------------------------------------------------------------------- |
-| `--skill <name>`      | Skill to add (repeatable; `*` for all). Default kind when none given  |
-| `--mcp <name>`        | MCP to add (repeatable; `*` for all)                           |
-| `--command <name>`    | Command to add (repeatable; `*` for all)                              |
-| `--instruction <name>`| Instruction to add (repeatable; `*` for all)                          |
-| `--agent <name>`      | [Subagent](/docs/subagents) to add (repeatable; `*` for all)          |
-| `--plugin <name>`     | [Plugin](/docs/plugins) to enable (repeatable; `*` for all)           |
-| `--ref <ref>`         | Pin to a git tag, commit SHA, or ref (conflicts with `--branch`)      |
-| `--branch <branch>`   | Track a specific branch (conflicts with `--ref`)                      |
-| `--sub-dir <dir>`     | Subdirectory inside the source to use as the root (skills/commands/instructions/subagents), or that holds a plugin marketplace   |
-| `--config <path>`     | Config file to edit (default: `./kasetto.yaml`); must be a local file |
-| `--no-verify`         | Skip the upfront fetch that validates the source resolves             |
-| `--no-sync`           | Edit the config without installing                                    |
-| `--dry-run`           | Preview the edit without writing the config or syncing                |
-| `--locked`, `--frozen` | During the follow-up sync, never fetch; honor the lock               |
-| `--json`              | Print the edit summary as JSON                                        |
-| `-q`, `--quiet`       | Suppress non-error output (repeat for stricter silence)               |
-| `--color <when>`      | `auto` (default), `always`, or `never`                                |
-| `--project`           | Sync into the current project                                         |
-| `--global`            | Sync globally (default)                                               |
+| Flag                   | Description                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `--skill <name>`       | Skill to add. Repeatable, `*` for all. The default kind when no kind flag is given                                       |
+| `--mcp <name>`         | MCP to add. Repeatable, `*` for all                                                                                      |
+| `--command <name>`     | Command to add. Repeatable, `*` for all                                                                                  |
+| `--instruction <name>` | Instruction to add. Repeatable, `*` for all                                                                              |
+| `--agent <name>`       | [Subagent](/docs/subagents) to add. Repeatable, `*` for all                                                              |
+| `--plugin <name>`      | [Plugin](/docs/plugins) to enable. Repeatable, `*` for all                                                               |
+| `--ref <ref>`          | Pin to a git tag, commit SHA, or ref. Conflicts with `--branch`                                                          |
+| `--branch <branch>`    | Track a branch. Conflicts with `--ref`                                                                                   |
+| `--sub-dir <dir>`      | Subdirectory of the source to use as the root for skills, commands, instructions, and subagents, or that holds a plugin marketplace |
+| `--config <path>`      | Config file to edit. Must be a local file. Default: `./kasetto.yaml`                                                     |
+| `--no-verify`          | Skip the upfront fetch that checks the source resolves                                                                   |
+| `--no-sync`            | Edit the config without installing                                                                                       |
+| `--dry-run`            | Show the edit without writing the config or syncing                                                                      |
+| `--locked`, `--frozen` | Never fetch during the follow-up sync. Install from the lock                                                             |
+| `--json`               | Print the edit summary as JSON                                                                                           |
+| `-q`, `--quiet`        | Hide non-error output. Repeat to hide more                                                                               |
+| `--color <when>`       | `auto` (default), `always`, or `never`                                                                                   |
+| `--project`            | Sync into the current project                                                                                            |
+| `--global`             | Sync globally (default)                                                                                                  |
 
-Before writing, `add` fetches the source once to confirm it resolves (and, for a named skill list, that the names exist). Skip that with `--no-verify`. Adding a source whose `(source, ref/branch, sub-dir)` identity already exists in a list is rejected; edit it directly or `kst remove` it first. MCP entries never carry `sub-dir` (the schema has none there). Remote configs (HTTPS) can't be edited in place.
+Before it writes, `add` fetches the source once. It checks that the source resolves and that each named skill exists. `--no-verify` skips this check.
 
-The `<SOURCE>@<REF>` shorthand (cargo/uv-style) splits the trailing `@<ref>` off the positional and is equivalent to `--ref <REF>`. Passing both the shorthand and `--ref`/`--branch` is rejected. SSH (`git@host:org/repo`) and URLs with userinfo (`https://user@host/repo`) round-trip unchanged.
+`add` rejects a source that a list already holds with the same ref, branch, and sub-dir. Edit that entry by hand, or `kst remove` it first. MCP entries never get a `sub-dir`. `add` cannot edit a remote HTTPS config.
 
 ## `kst remove`
 
-Deletes entries from your local `kasetto.yaml`, then syncs so the now-unconfigured skills, MCPs, commands, subagents, and instructions are pruned from disk and the lock, and the now-unconfigured plugins are disabled (uninstalled, in Codex). Aliased as `kst rm`.
+Removes entries from the local `kasetto.yaml`, then syncs to remove what is no longer configured. Plugins are disabled, and uninstalled in Codex. See [Removal Behavior](/docs/how-sync-works#removal-behavior). The alias is `kst rm`.
 
 ```bash
 kst remove <SOURCE> [OPTIONS]
 ```
 
-`remove` mirrors `add`. The kind-tagged flags `--skill`, `--mcp`, `--command`, `--instruction`, `--agent`, and `--plugin` (each repeatable) **subtract** named entries from a list; when the last name goes, the whole entry is dropped. A lone `*` value drops that kind's entry outright. With **no** kind flags, the source is removed from every list it appears in.
+The kind flags work as in `add`, but they subtract names. When the last name goes, Kasetto drops the whole entry. A lone `*` drops that kind's entry. With no kind flag, Kasetto removes the source from every list.
 
 ```bash
 kst remove https://github.com/anthropics/skills               # drop the whole source
@@ -104,36 +106,36 @@ kst remove https://github.com/example/pack --dry-run          # preview, don't w
 kst rm ./local/pack --no-sync                                 # edit config only
 ```
 
-Deep `blob`/`tree` browse URLs are accepted too. They resolve to the same repository-root source `add` would have written, so you can paste the URL you're looking at.
+`remove` also accepts `blob` and `tree` URLs. They resolve to the same source that `add` writes.
 
 ### Options
 
-| Flag                | Description                                                       |
-| ------------------- | ---------------------------------------------------------------- |
-| `--skill <name>`    | Skill to remove (repeatable; `*` drops the whole skills entry)   |
-| `--mcp <name>`      | MCP to remove (repeatable; `*` drops the whole mcps entry)       |
-| `--command <name>`  | Command to remove (repeatable; `*` drops the whole commands entry) |
-| `--instruction <name>` | Instruction to remove (repeatable; `*` drops the whole instructions entry) |
-| `--agent <name>`    | Subagent to remove (repeatable; `*` drops the whole agents entry) |
-| `--plugin <name>`   | Plugin to remove (repeatable; `*` drops the whole plugins entry)  |
-| `--ref <ref>`       | Disambiguate by pinned ref when a URL appears more than once      |
-| `--branch <branch>` | Disambiguate by tracked branch                                    |
-| `--sub-dir <path>`  | Disambiguate by sub-dir (or pass a deep blob/tree URL)            |
-| `--config <path>`   | Config file to edit (default: `./kasetto.yaml`); must be local    |
-| `--no-sync`         | Edit the config without pruning installed assets                  |
-| `--dry-run`         | Preview the edit without writing the config or pruning            |
-| `--locked`, `--frozen` | During the follow-up sync, never fetch; honor the lock         |
-| `--json`            | Print the edit summary as JSON                                    |
-| `-q`, `--quiet`     | Suppress non-error output (repeat for stricter silence)           |
-| `--color <when>`    | `auto` (default), `always`, or `never`                           |
-| `--project`         | Prune from the current project                                    |
-| `--global`          | Prune globally (default)                                          |
+| Flag                   | Description                                                            |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `--skill <name>`       | Skill to remove. Repeatable, `*` drops the whole skills entry          |
+| `--mcp <name>`         | MCP to remove. Repeatable, `*` drops the whole mcps entry              |
+| `--command <name>`     | Command to remove. Repeatable, `*` drops the whole commands entry      |
+| `--instruction <name>` | Instruction to remove. Repeatable, `*` drops the whole instructions entry |
+| `--agent <name>`       | Subagent to remove. Repeatable, `*` drops the whole agents entry       |
+| `--plugin <name>`      | Plugin to remove. Repeatable, `*` drops the whole plugins entry        |
+| `--ref <ref>`          | Pick the entry by its pinned ref when a URL appears more than once     |
+| `--branch <branch>`    | Pick the entry by its tracked branch                                   |
+| `--sub-dir <path>`     | Pick the entry by its sub-dir, or pass a `blob` or `tree` URL instead  |
+| `--config <path>`      | Config file to edit. Must be a local file. Default: `./kasetto.yaml`   |
+| `--no-sync`            | Edit the config without removing installed assets                      |
+| `--dry-run`            | Show the edit without writing the config or removing anything          |
+| `--locked`, `--frozen` | Never fetch during the follow-up sync. Install from the lock           |
+| `--json`               | Print the edit summary as JSON                                         |
+| `-q`, `--quiet`        | Hide non-error output. Repeat to hide more                             |
+| `--color <when>`       | `auto` (default), `always`, or `never`                                 |
+| `--project`            | Remove from the current project                                        |
+| `--global`             | Remove globally (default)                                              |
 
-Subtracting a name from a `"*"` wildcard entry is an error (there are no named entries to drop; use `--<kind> "*"` to remove the whole entry); so is naming a skill that isn't in the list. When several entries share a source URL, pass `--ref` or `--branch` to pick one. Entries inherited via `extends:` live in the parent config and must be removed there.
+Removing a name from a `"*"` entry is an error, because the entry has no names. To drop it, pass `--<kind> "*"`. Naming a skill that is not in the list is also an error. Entries inherited through `extends:` live in the parent config, so remove them there.
 
 ## `kst sync`
 
-Reads your config, fetches any remote skills, and brings your local install up to date.
+Reads the config, fetches the sources, and installs, updates, or removes assets to match it. [How Sync Works](/docs/how-sync-works) explains each step.
 
 ```bash
 kst sync [OPTIONS]
@@ -141,38 +143,35 @@ kst sync [OPTIONS]
 
 ### Options
 
-| Flag                     | Description                                                  |
-| ------------------------ | ------------------------------------------------------------ |
-| `--config <path-or-url>` | Path or HTTPS URL to a YAML config (default order: `$KASETTO_CONFIG`, `./kasetto.yaml`, `source:` in `config.yaml`, `$XDG_CONFIG_HOME/kasetto/kasetto.yaml`) |
-| `--dry-run`              | Preview what would change without writing anything           |
-| `-q`, `--quiet`          | Suppress non-error output (repeat for stricter silence)      |
-| `--json`                 | Print the sync report as JSON; its `audit` key carries the gate's verdict, or `null` when the gate did not run |
-| `--color <when>`         | `auto` (default), `always`, or `never`                       |
-| `-v`, `--verbose`        | Increase detail (`-v`, `-vv`, `-vvv`); per-skill action list at `-v` |
-| `--audit [level]`        | After installing, fail the run if a skill or MCP is at or above `level` (`low`, `medium`, `high`, `critical`; default `high`). Overrides `audit.fail-on` |
-| `--no-audit`             | Skip the security gate even when `audit.fail-on` is configured |
-| `--fail-on-unverified`   | Fail closed: when the gate runs, an asset it cannot verify fails the run instead of only warning. Needs `--audit` or `audit.fail-on`; `--no-audit` still wins |
-| `--project`              | Install into the current project directory                   |
-| `--global`               | Install globally (default)                                   |
+| Flag                          | Description                                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `--config <path-or-url>`      | Path or HTTPS URL of a YAML config. [Configuration](/docs/configuration) lists the default lookup order                                 |
+| `--dry-run`                   | Show what would change without writing anything                                                                                         |
+| `-u`, `--update [<name>...]`  | Fetch the latest commit of every source that tracks a branch, and update the lock. With names, update only the sources that provide them |
+| `--update-local`              | Reread every local directory source and update its pins. Remote sources stay pinned                                                     |
+| `--locked`, `--frozen`        | Never fetch. Fail if the lock cannot satisfy the config                                                                                 |
+| `--allow-missing-secrets`     | Warn instead of failing when a `${kst_...}` secret cannot be resolved, and write the placeholder as is                                  |
+| `-q`, `--quiet`               | Hide non-error output. Repeat to hide more                                                                                              |
+| `--json`                      | Print the sync report as JSON. Its `audit` key holds the gate's verdict, or `null` when the gate did not run                            |
+| `--color <when>`              | `auto` (default), `always`, or `never`                                                                                                  |
+| `-v`, `--verbose`             | Show more detail: `-v`, `-vv`, or `-vvv`. `-v` lists the action for each skill                                                          |
+| `--audit [level]`             | After installing, fail if a skill or MCP is at or above `level`: `low`, `medium`, `high`, or `critical`. Default: `high`. Overrides `audit.fail-on` |
+| `--no-audit`                  | Skip the security gate, even when `audit.fail-on` is set                                                                                |
+| `--fail-on-unverified`        | When the gate runs, fail on an asset it cannot verify instead of only warning. Needs `--audit` or `audit.fail-on`. `--no-audit` still wins |
+| `--project`                   | Install into the current project directory                                                                                              |
+| `--global`                    | Install globally (default)                                                                                                              |
 
-Missing skills are reported as broken but won't stop the rest of the run: every other asset still syncs. The exit code is non-zero if anything ended up broken, so a partial sync fails CI rather than passing quietly.
+A missing skill is reported as broken, and every other asset still syncs. The exit code is non-zero if anything is broken, so a partial sync fails CI.
 
-When the security gate runs, the `--json` report gains an `audit` object: `threshold`, `fail_on_unverified`, `violations` (one `{kind, name, source, level, provider}` row per asset at or above the threshold, worst first), `unverified` (how many assets could not be fully verified), and `passed`. The gate's verdicts still print on stderr, and `kst doctor` lists a failed gate under failed assets until the next sync.
+When the security gate runs, the `--json` report gains an `audit` object. It has the keys `threshold`, `fail_on_unverified`, `violations`, `unverified`, and `passed`. `violations` holds one `{kind, name, source, level, provider}` row per asset at or above the threshold, worst first. `unverified` counts the assets the gate could not verify. The gate also prints its verdicts on stderr. `kst doctor` lists a failed gate as a failed asset until the next sync.
 
-When a subagent is installed or updated and a target tool cannot carry some of its fields, the run prints one warning line per subagent and tool naming what was dropped, and `--json` lists them in a `warnings` array. See [Subagents](/docs/subagents#dropped-fields).
+If a target tool cannot hold some fields of a subagent, sync prints one warning per subagent and tool. `--json` lists them in a `warnings` array. See [Subagents](/docs/subagents#dropped-fields).
 
-Plugins report as `plugin:<plugin>@<marketplace>`. Sync installs no plugin files: it declares the marketplace and enables the plugin in each tool's settings, and Claude Code or the Copilot CLI installs it at its next session start. For Codex, sync runs `codex plugin marketplace add` and `codex plugin add`, and a Codex step it had to skip (no `codex` on PATH, `--locked`, a source Codex cannot load) is a line in `warnings`. See [Plugins](/docs/plugins#codex).
-
-<Callout type="tip">
-
-
-`--dry-run` is great in CI: verify your config without touching anything on disk.
-
-</Callout>
+Plugins show as `plugin:<plugin>@<marketplace>`. Sync enables each plugin in the tool's settings and installs no plugin files. Each Codex step that sync skips is a line in `warnings`. See [Plugins](/docs/plugins#codex).
 
 ## `kst lock`
 
-Re-resolves every source and pins it into `kasetto.lock` **without installing** to your agent directories, the equivalent of `cargo generate-lockfile` / `uv lock`. Like `sync --update`, it re-resolves moving refs (branches and the default HEAD).
+Resolves every source and writes `kasetto.lock` without installing anything. Like `sync --update`, it fetches the latest commit of every source that tracks a branch.
 
 ```bash
 kst lock [OPTIONS]
@@ -180,28 +179,26 @@ kst lock [OPTIONS]
 
 ### Options
 
-| Flag                     | Description                                            |
-| ------------------------ | ------------------------------------------------------ |
-| `--config <path-or-url>` | Path or HTTPS URL to a YAML config (same default order as `sync`) |
-| `--json`                 | Print the result as JSON                              |
-| `--check`, `--locked`, `--frozen` | Verify the lock matches the config without writing; exit 1 on drift |
-| `-P`, `--upgrade-package <name>...` | Only re-resolve sources providing these skills, commands, instructions, subagents, MCPs, or plugins (mirrors `sync --update <name>...`) |
-| `-q`, `--quiet`          | Suppress non-error output (repeat for stricter silence) |
-| `--color <when>`         | `auto` (default), `always`, or `never`                |
-| `--project`              | Lock the project scope (`./kasetto.lock`)             |
-| `--global`               | Lock the global scope (default)                       |
+| Flag                                | Description                                                                                                                    |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `--config <path-or-url>`            | Path or HTTPS URL of a YAML config. Same default order as `sync`                                                               |
+| `--json`                            | Print the result as JSON                                                                                                       |
+| `--check`, `--locked`, `--frozen`   | Check that the lock matches the config, without writing. Exits 1 on drift                                                      |
+| `-P`, `--upgrade-package <name>...` | Only resolve the sources that provide these skills, commands, instructions, subagents, MCPs, or plugins. Like `sync --update <name>...` |
+| `-q`, `--quiet`                     | Hide non-error output. Repeat to hide more                                                                                     |
+| `--color <when>`                    | `auto` (default), `always`, or `never`                                                                                         |
+| `--project`                         | Lock the project scope, `./kasetto.lock`                                                                                       |
+| `--global`                          | Lock the global scope (default)                                                                                                |
 
-`lock` rebuilds every skill, command, instruction, subagent, and MCP entry from the materialized source exactly as a `sync` records it, without writing to your agent directories: a skill hashes its source directory (a verbatim copy hashes the same at the destination), and the other kinds hash their source file, an MCP pack with its `${kst_...}` placeholders still in it, so no resolved secret reaches the lock. Inline MCP entries need no fetch. An entry whose source left the config drops out, and `--check` reports it. So for a local source, after `kst add <source> --no-sync --locked` and `kst lock`, `kst sync --locked` installs it instead of refusing it, and an edited local source is installed once `kst lock` repins it. A remote source's files are not kept offline, so, as with a skill, `sync --locked` cannot install a remote source that no `sync` has fetched yet. Two cases keep the previous hash semantics: when a remote source's content moved, `lock` clears that entry's hash, so the next `sync` refetches it rather than trusting content it never installed (`sync --locked` refuses it until then), and a repinned MCP pack keeps the server names it was last merged with, so the next `sync` removes the servers the pack dropped. Each configured plugin is pinned the same way, by the hash of its marketplace entry and directory, but `lock` never drops a plugin entry, because the next `sync` removes the plugin by it. A plugin entry also records which settings files Kasetto set the key in and whether it installed the plugin in Codex, so `lock` keeps that record: a new plugin claims no settings file until a `sync` sets the key (a key you set first is never touched), and a moved hash on a plugin Kasetto installed in Codex is cleared, so the next `sync` reinstalls it there (`sync --locked` refuses it until then). The `plugin-marketplace` and `codex-marketplace` entries record what Kasetto wrote into each tool's own files, so `lock` carries them over and refreshes their revision pins. Any source that fails to resolve, or an asset it cannot provide, aborts the lock before writing.
+`lock` pins each asset exactly as `sync` records it, so `kst sync --locked` can install from the new lock. MCP secrets stay as `${kst_...}` placeholders in the lock. An entry whose source left the config drops out, and `--check` reports it. A plugin entry stays, because the next `sync` uses it to remove the plugin. If a source fails to resolve or lacks a configured asset, `lock` writes nothing.
 
-<Callout type="info">
+For a local source, `kst lock` is enough: `kst sync --locked` then installs it, edits included. A remote source is different. `sync --locked` refuses one that no plain `sync` has fetched since it changed, and the same goes for a changed plugin that Kasetto installed in Codex.
 
-`kst lock` reads remote configs fine (it only writes the lock, never the config). `kst add` / `kst remove`, which rewrite the config, require a local file.
-
-</Callout>
+`lock` can read a remote config, because it writes only the lock.
 
 ## `kst list`
 
-Prints a uv-style table of installed assets from the lock file: name, scope, and source per row.
+Prints the installed assets from the lock, one row per asset with its name, scope, and source.
 
 ```bash
 kst list [OPTIONS]
@@ -209,94 +206,118 @@ kst list [OPTIONS]
 
 ### Options
 
-| Flag                | Description                                                            |
-| ------------------- | ---------------------------------------------------------------------- |
-| `--type <kind>`     | `all` (default), `skills`, `mcps`, `commands`, `instructions`, `agents`, or `plugins`  |
-| `--json`            | Output as JSON                                                         |
-| `-q`, `--quiet`     | Suppress output (unless `--json` is set)                               |
-| `--color <when>`    | `auto` (default), `always`, or `never`                                 |
-| `--project`         | Only read the project lock (`./kasetto.lock`) in the current directory |
-| `--global`          | Only read the global lock (under XDG data)                             |
+| Flag             | Description                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `--type <kind>`  | `all` (default), `skills`, `mcps`, `commands`, `instructions`, `agents`, or `plugins` |
+| `--json`         | Print as JSON                                                                        |
+| `-q`, `--quiet`  | Print nothing unless `--json` is set                                                 |
+| `--color <when>` | `auto` (default), `always`, or `never`                                               |
+| `--project`      | Read only the project lock, `./kasetto.lock` in the current directory                |
+| `--global`       | Read only the global lock                                                            |
 
-With **no** `--project` or `--global`, Kasetto merges **both** scopes so you can see global and project installs together. Each row includes a **scope** column. The `--json` shape always includes top-level `skills`, `mcps`, `commands`, `instructions`, `agents`, `plugins`, and `merged_scopes` keys; `--type` filters the contents of each list but never drops the key.
+With neither `--project` nor `--global`, `list` shows both scopes, and the scope column tells them apart. The `--json` output always has the keys `skills`, `mcps`, `commands`, `instructions`, `agents`, `plugins`, and `merged_scopes`. `--type` filters each list but never drops a key.
+
 ## `kst audit`
 
-Reports a security verdict for every installed skill, MCP, subagent, and plugin in the scope's lock. It is read-only: nothing on disk or in the lock changes.
+Reports a security verdict for each installed skill, MCP, subagent, and plugin in the scope's lock. It changes nothing on disk or in the lock.
 
 ```bash
 kst audit [NAME...] [OPTIONS]
 ```
 
-- **Skills** take the verdicts [skills.sh](https://skills.sh) publishes from several independent partners (Snyk, Socket, Gen Agent Trust Hub, and others). They often disagree, so the row shows the worst one and `--verbose` lists each. These verdicts describe the source repository, not the commit your lock pins, and only `github.com` sources are indexed; anything else shows as `not on skills.sh`
-- **MCPs** are judged from the definition installed in your agent's config. Kasetto checks it offline for risky launch options, then looks up the npm or PyPI package it runs on [OSV](https://osv.dev), which also lists known malicious packages, and on [deps.dev](https://deps.dev) for whether it is deprecated and how its source repository scores on the OpenSSF Scorecard
-- **Subagents** are listed but always unverified (`no audit source for agents`): skills.sh verdicts belong to one skill, not to the repository that ships it, so nothing judges an agent file. They never breach a `--fail-on` threshold and fail the run only under `--fail-on-unverified`. `--json` lists them in an `agents` array
-- **Plugins** are listed the same way, always unverified (`no audit source for plugins`): a plugin can run hooks and MCP servers, and no provider judges a marketplace plugin. They fail the run only under `--fail-on-unverified`. `--json` lists them in a `plugins` array
+- Skills take the verdicts that [skills.sh](https://skills.sh) collects from partners such as Snyk, Socket, and Gen Agent Trust Hub. The row shows the worst one, and `--verbose` lists each. A verdict covers the source repository, not the commit the lock pins. skills.sh indexes only `github.com` sources, and others show as `not on skills.sh`
+- MCPs are judged from the definition in your agent's config, with the checks in the table below. Kasetto looks up the npm or PyPI package an MCP runs on [OSV](https://osv.dev) and [deps.dev](https://deps.dev)
+- Subagents are always unverified, shown as `no audit source for agents`, because nothing judges an agent file. They never breach a `--fail-on` threshold and fail the run only under `--fail-on-unverified`. `--json` lists them in an `agents` array
+- Plugins are always unverified, shown as `no audit source for plugins`, because no provider judges a marketplace plugin. They fail the run only under `--fail-on-unverified`. `--json` lists them in a `plugins` array
+
+Kasetto runs these checks on each MCP:
 
 | MCP check | Severity | Flags |
 | --------- | -------- | ----- |
 | `pipe-to-shell` | critical | A shell `-c` script that downloads a script and pipes it into a shell |
 | `docker-socket`, `host-root-mount` | critical | A container that mounts the Docker socket or the host's `/` |
-| `insecure-transport` | high | A remote server reached over plain `http://` (loopback is exempt) |
+| `insecure-transport` | high | A remote server reached over plain `http://`. Loopback is exempt |
 | `tls-verification-disabled` | high | `NODE_TLS_REJECT_UNAUTHORIZED=0` or `PYTHONHTTPSVERIFY=0` in its environment |
-| `privileged-container`, `host-namespace`, `added-capability` | high | `--privileged`, `--network`/`--pid`/`--ipc host`, or `--cap-add ALL`/`SYS_ADMIN` |
+| `privileged-container`, `host-namespace`, `added-capability` | high | `--privileged`, `--network`, `--pid`, or `--ipc` set to `host`, or `--cap-add` with `ALL` or `SYS_ADMIN` |
 | `inline-shell` | medium | Any other inline shell script as the launch command |
-| `unpinned-package`, `unpinned-image` | low | `npx`/`uvx`/`pnpm dlx`/... without an exact version, or an image without a tag or digest |
+| `unpinned-package`, `unpinned-image` | low | `npx`, `uvx`, `pnpm dlx`, or a similar runner without an exact version, or an image without a tag or digest |
 | OSV advisory | from the advisory | A known vulnerability in the pinned package version |
 | OSV `MAL-` entry | critical | A known malicious package, pinned or not |
-| `deprecated` | low / medium | The pinned version is deprecated (low), or the latest version is, so the package is abandoned (medium) |
-| `low-scorecard` | low / medium | The source repository scores below 5 (low) or below 3 (medium) on the OpenSSF Scorecard |
+| `deprecated` | low or medium | The pinned version is deprecated (low), or the latest version is, so the package is abandoned (medium) |
+| `low-scorecard` | low or medium | The source repository scores below 5 (low) or below 3 (medium) on the OpenSSF Scorecard |
 | `unmaintained` | low | The source repository fails the Scorecard `Maintained` check |
 
-Verdict summaries never echo env values, headers, URL paths, or scripts, because the installed definition already has its secrets resolved.
+Verdict summaries never echo env values, headers, URL paths, or scripts, because the installed definition holds resolved secrets.
 
 ### Options
 
-| Flag               | Description                                                           |
-| ------------------ | --------------------------------------------------------------------- |
-| `NAME...`          | Only audit these skills, subagents, plugins, MCPs, or MCP packs (default: all) |
-| `-v`, `--verbose`  | Show every provider's verdict, not only the worst                     |
-| `--fail-on <level>`| Exit non-zero if any asset is at or above `low`, `medium`, `high`, or `critical` |
-| `--fail-on-unverified` | Exit non-zero if any asset could not be verified; works with or without `--fail-on` |
-| `--refresh`        | Bypass the 24h cache and re-fetch every verdict                       |
-| `--json`           | Output as JSON                                                        |
-| `-q`, `--quiet`    | Do not print anything (unless `--json`); `--fail-on` still sets the exit code |
-| `--color <when>`   | `auto` (default), `always`, or `never`                                |
-| `--project`        | Audit the project lock (`./kasetto.lock`)                             |
-| `--global`         | Audit the global lock (default)                                       |
+| Flag                   | Description                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| `NAME...`              | Only audit these skills, subagents, plugins, MCPs, or MCP packs. Default: all        |
+| `-v`, `--verbose`      | Show every provider's verdict, not only the worst                                   |
+| `--fail-on <level>`    | Exit non-zero if any asset is at or above `low`, `medium`, `high`, or `critical`    |
+| `--fail-on-unverified` | Exit non-zero if any asset could not be verified. Works with or without `--fail-on` |
+| `--refresh`            | Skip the 24-hour cache and fetch every verdict again                                |
+| `--json`               | Print as JSON                                                                       |
+| `-q`, `--quiet`        | Print nothing unless `--json` is set. `--fail-on` still sets the exit code          |
+| `--color <when>`       | `auto` (default), `always`, or `never`                                              |
+| `--project`            | Audit the project lock, `./kasetto.lock`                                            |
+| `--global`             | Audit the global lock (default)                                                     |
 
-The summary line sorts every asset into exactly one of three buckets. `flagged` is any asset with a verdict at `medium` or above, even if another lookup for it failed, `safe` is a fully verified asset whose worst verdict is `safe` or `low`, and `unverified` is everything else the audit could not fully judge: no audit yet, a non-`github.com` skill source, a lookup that failed, or an audited asset with a `lookup unavailable` tail or no usable verdict. An unverified asset never counts as safe. It also never trips `--fail-on` on its own; `--fail-on-unverified` is the opt-in that makes it fail the run, and it also counts a flagged asset with a failed lookup, since the missing verdict could be worse (`kst audit` reads only the flag, not the config). The same two switches drive the gate that `kst sync --audit` and `audit.fail-on` run after installing; see [Configuration](/docs/configuration#audit). The `--json` summary carries the three buckets plus `unaudited` and `errors`, which break `unverified` down by outcome. Lookups are cached for 24h under `$XDG_CACHE_HOME/kasetto/audits/`; `KASETTO_NO_CACHE` bypasses the cache and `kst clean` clears it.
+The summary line puts each asset in exactly one bucket:
+
+- `flagged` has a verdict at `medium` or above, even if another lookup for it failed
+- `safe` is fully verified, and its worst verdict is `safe` or `low`
+- `unverified` is everything the audit could not fully judge: no audit yet, a skill source outside `github.com`, a failed lookup, a `lookup unavailable` tail, or no usable verdict
+
+An unverified asset never counts as safe, and never trips `--fail-on` on its own. `--fail-on-unverified` makes it fail the run. That flag also fails a flagged asset with a failed lookup, since the missing verdict could be worse. `kst audit` reads only the flag, not the config. The `--json` summary also has `unaudited` and `errors`, which split `unverified` by outcome.
+
+The gate in `kst sync --audit` and `audit.fail-on` uses the same two switches. See [Configuration](/docs/configuration#audit).
+
+Kasetto caches lookups for 24 hours in `$XDG_CACHE_HOME/kasetto/audits/`. `KASETTO_NO_CACHE` bypasses the cache, and `kst clean` clears it.
 
 ## `kst doctor`
 
-Prints a local health check: your version, lock file location, install paths, last sync time, and any skills that failed. It exits non-zero when it reports issues (failed assets, or locked skills missing on disk), so `kst doctor` works as a CI gate; `-q` runs the same checks and sets the same exit code without printing.
-
-It also reports **untracked entries**, assets sitting in a Kasetto-managed install path that the lock file does not track: stray skills, command files, subagent files, per-directory instruction rules, orphaned instruction blocks left in a shared `CLAUDE.md`/`AGENTS.md`, and MCPs in an agent's settings file. This is purely advisory and **read-only**. Kasetto never deletes files it does not own, and the check never changes the exit code.
-
-It also prints advisory **warnings** that never change the exit code, such as a configured tool that has no subagent support (`windsurf has no subagent support; agents are skipped for it`). With plugins configured it adds a `Plugins` inventory row, and its warnings cover a configured tool with no declarative plugin install, a locked plugin no longer enabled in a settings file or no longer enabled and cached in Codex (`kst sync` restores it), a marketplace declared by hand with a different source (Kasetto leaves it alone), and when the tool will actually install the plugin: at its next session start (`/reload-plugins`) for Claude Code and Copilot CLI, during the sync for Codex, and at project scope only once each user trusts the folder. `--json` carries them under `plugins` and `plugin_drift`.
-
-<Callout type="info">
-
-Because Kasetto writes no ownership marker into MCP settings files (and deliberately preserves servers you add yourself), the MCP portion is an **inventory of every server the lock does not track**, so it will also list servers you added by hand. Treat it as an FYI, not an orphan report. Command, subagent, and per-directory instruction dirs are likewise shared with your own files, so anything you hand-authored there shows up too.
-
-</Callout>
+Prints a health check: your version, the lock file location, install paths, the last sync time, and the assets that failed.
 
 ```bash
 kst doctor [OPTIONS]
 ```
 
+`doctor` exits non-zero when it finds issues: failed assets, or locked skills missing on disk. You can use it as a CI gate. `-q` runs the same checks and sets the same exit code without printing.
+
+It also lists untracked entries. These are assets in a Kasetto install path that the lock does not track: stray skills, command files, subagent files, per-directory instruction rules, leftover instruction blocks in a shared `CLAUDE.md` or `AGENTS.md`, and MCP servers in a settings file. The list is read-only and never changes the exit code. Kasetto never deletes files it does not own.
+
+<Callout type="info">
+
+The untracked list includes your own files, such as MCP servers you added by hand and files you wrote in the command, subagent, and instruction directories.
+
+</Callout>
+
+`doctor` also prints warnings that never change the exit code, such as a configured tool without subagent support (`windsurf has no subagent support; agents are skipped for it`). With plugins configured, it adds a `Plugins` row and warns about:
+
+- A configured tool with no declarative plugin install
+- A locked plugin that is no longer enabled in a settings file, or no longer enabled and cached in Codex. `kst sync` restores it
+- A marketplace you declared by hand with a different source. Kasetto leaves it alone
+- When each tool will install the plugin. See [Plugins](/docs/plugins)
+
+`--json` puts these under `plugins` and `plugin_drift`.
+
 ### Options
 
 | Flag             | Description                                |
 | ---------------- | ------------------------------------------ |
-| `--json`         | Output as JSON                             |
-| `-q`, `--quiet`  | Do not print anything (unless `--json`)    |
+| `--json`         | Print as JSON                              |
+| `-q`, `--quiet`  | Print nothing unless `--json` is set       |
 | `--color <when>` | `auto` (default), `always`, or `never`     |
-| `--project`      | Show project-scoped diagnostics            |
-| `--global`       | Show globally-scoped diagnostics (default) |
+| `--project`      | Check the project scope                    |
+| `--global`       | Check the global scope (default)           |
 
 ## `kst clean`
 
-Removes everything Kasetto installed for the given scope: skills, commands, subagents, MCP configs, instructions, and lock file entries. For plugins it removes only the `enabledPlugins` keys and marketplace entries Kasetto wrote (`plugins_removed` in `--json`); Claude Code keeps its own clone and cache. In Codex it runs `codex plugin remove` and `codex plugin marketplace remove` for what Kasetto installed, which uninstalls it, see [Plugins](/docs/plugins#pruning-and-clean). It also drops the machine-local runtime state and the cached audit lookups, so the next `kst audit` asks every provider again.
+Removes everything Kasetto installed in the scope: skills, commands, subagents, MCP configs, instructions, and their lock entries. It also clears the machine-local runtime state and the cached audit lookups.
+
+For plugins, `clean` removes only the `enabledPlugins` keys and marketplace entries Kasetto wrote, and `--json` lists them in `plugins_removed`. In Codex, it uninstalls the plugins Kasetto installed. See [Plugins](/docs/plugins#pruning-and-clean).
 
 ```bash
 kst clean [OPTIONS]
@@ -304,22 +325,22 @@ kst clean [OPTIONS]
 
 ### Options
 
-| Flag             | Description                                                     |
-| ---------------- | --------------------------------------------------------------- |
-| `--dry-run`      | Preview what would be removed (lists skill paths and MCP packs) |
-| `--json`         | Print output as JSON                                            |
-| `-q`, `--quiet`  | Suppress non-error output                                       |
-| `--color <when>` | `auto` (default), `always`, or `never`                          |
-| `--project`      | Clean project-scoped assets                                     |
-| `--global`       | Clean globally-scoped assets (default)                          |
+| Flag             | Description                                                      |
+| ---------------- | ---------------------------------------------------------------- |
+| `--dry-run`      | Show what would be removed, with skill paths and MCP packs       |
+| `--json`         | Print as JSON                                                    |
+| `-q`, `--quiet`  | Hide non-error output                                            |
+| `--color <when>` | `auto` (default), `always`, or `never`                           |
+| `--project`      | Clean the project scope                                          |
+| `--global`       | Clean the global scope (default)                                 |
 
 ## `kst self`
 
-Manage Kasetto itself: update to a new version or remove it completely.
+Updates or removes Kasetto itself.
 
 ### `kst self update`
 
-Fetches the latest release from GitHub, verifies the SHA256 checksum against `checksums.txt` from the same release, and swaps out the binary in-place.
+Downloads the latest release from GitHub, checks its SHA256 against `checksums.txt` from the same release, and replaces the binary in place.
 
 ```bash
 kst self update [OPTIONS]
@@ -329,29 +350,27 @@ kst self update [OPTIONS]
 
 | Flag     | Description    |
 | -------- | -------------- |
-| `--json` | Output as JSON |
+| `--json` | Print as JSON  |
 
 <Callout type="info">
 
-
-Self-update only works when Kasetto was installed via the standalone installer.
-For Homebrew or Cargo installs, use their own upgrade commands.
+`kst self update` works only when you installed Kasetto with the standalone installer. For Homebrew or Cargo, use their own upgrade command.
 
 </Callout>
 
 #### Update Notifications
 
-Kasetto prints a yellow `New version available: x.y.z → a.b.c` line at the end of any command when a newer release exists on GitHub. The check runs in a background thread at most once every 24 hours and stores the result under `$XDG_CACHE_HOME/kasetto/update-check.json` (default: `~/.cache/kasetto/update-check.json`).
+When a newer release exists, Kasetto ends a command with a yellow notice. It checks at most once every 24 hours. [Configuration](/docs/configuration#update-check) explains the check and how to turn it off.
 
-The notice is suppressed when:
+The notice is hidden when:
 
-- Output is `--json`, `--color never`, or `--quiet`
-- The command emits machine-readable content (`completions`, `self update`)
-- Stdout is not a TTY (e.g. piped to a file)
+- The command runs with `--json` or `--quiet`
+- The command is `kst completions` or a `kst self` command
+- Stdout is not a TTY, such as when you pipe it to a file
 
 ### `kst self uninstall`
 
-A full teardown: removes installed skills, commands, subagents, instructions, and MCP configs, removes the plugin keys Kasetto wrote from each settings file and uninstalls the Codex plugins it installed, clears Kasetto's data directories, and deletes the binary.
+Removes the installed skills, commands, subagents, instructions, and MCP configs. It also removes the plugin keys Kasetto wrote and uninstalls the Codex plugins it installed. Then it deletes Kasetto's config and data directories and the binary.
 
 ```bash
 kst self uninstall [OPTIONS]
@@ -361,21 +380,14 @@ kst self uninstall [OPTIONS]
 
 | Flag    | Description                                                    |
 | ------- | -------------------------------------------------------------- |
-| `--yes` | Skip the confirmation prompt (required in non-interactive use) |
+| `--yes` | Skip the confirmation prompt. Required in non-interactive use  |
 
 ## `kst completions`
 
-Generates completion scripts for your shell.
+Prints a completion script for `bash`, `zsh`, `fish`, or `powershell`.
 
 ```bash
 kst completions <SHELL>
 ```
 
-Supported shells: `bash`, `zsh`, `fish`, `powershell`.
-
-<Callout type="tip">
-
-
-Example for Fish: `kst completions fish > ~/.config/fish/completions/kst.fish`
-
-</Callout>
+For example, for fish: `kst completions fish > ~/.config/fish/completions/kst.fish`. See [Shell Autocompletion](/docs/installation#shell-autocompletion) for every shell.

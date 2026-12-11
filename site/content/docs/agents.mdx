@@ -1,11 +1,13 @@
 ---
 title: "Supported Agents"
-description: "All 24 agents Kasetto syncs to - Claude Code, Cursor, Codex, Pi, Copilot, Windsurf, Gemini CLI and more - and where each expects its files."
+description: "The 24 agents Kasetto syncs to, and where each one expects its files."
 ---
 
-Set the `agent` field in your [config](/docs/configuration) and Kasetto figures out where to put things. Each preset maps to the directory that agent expects.
+Set `agent` in your [config](/docs/configuration), and Kasetto installs into the directories that agent reads.
 
 ## Agent Presets
+
+The install path is where skills go in global scope.
 
 | Agent          | Config value     | Install path                    |
 | -------------- | ---------------- | ------------------------------- |
@@ -34,14 +36,17 @@ Set the `agent` field in your [config](/docs/configuration) and Kasetto figures 
 | Windsurf       | `windsurf`       | `~/.codeium/windsurf/skills/`   |
 | ZCode          | `zcode`          | `~/.zcode/skills/`              |
 
-Pi's global paths honor `PI_CODING_AGENT_DIR` when it overrides the default `~/.pi/agent` root.
+When `PI_CODING_AGENT_DIR` is set, Pi's global paths use it in place of `~/.pi/agent`.
 
 ## Instruction Destinations
 
-`instructions` land in each agent's native instruction file or directory rather than the skills path
-above. Paths are verified against each agent's official docs. **Aggregate** files (one shared file,
-many instructions merged via managed comment blocks so your own edits survive) and **directories** (one
-file per instruction) are noted below; project paths are relative to the repository root, global paths to `$HOME`.
+Kasetto writes `instructions` to each agent's own instruction file or directory. The Shape column
+says which:
+
+- Aggregate: one shared file. Each instruction is a managed block in it, so your own edits survive
+- Directory: one file per instruction
+
+Project paths are relative to the repository root. Global paths are relative to `$HOME`.
 
 | Agent          | Project instructions path                   | Global instructions path                              | Shape     |
 | -------------- | ------------------------------------ | ---------------------------------------------- | --------- |
@@ -62,7 +67,7 @@ file per instruction) are noted below; project paths are relative to the reposit
 | Pi             | `AGENTS.md`                          | `~/.pi/agent/AGENTS.md`                        | aggregate |
 | OpenClaw       | - (no project instructions)                 | `~/.openclaw/workspace/AGENTS.md`              | aggregate |
 | Cursor         | `.cursor/rules/<name>.mdc`           | `~/.cursor/rules/<name>.mdc`                    | directory (MDC) |
-| Windsurf       | `.windsurf/rules/<name>.md`          | `~/.codeium/windsurf/memories/global_rules.md` | directory / global aggregate |
+| Windsurf       | `.windsurf/rules/<name>.md`          | `~/.codeium/windsurf/memories/global_rules.md` | directory, aggregate globally |
 | Cline          | `.clinerules/<name>.md`              | `~/Documents/Cline/Rules/`                     | directory |
 | Continue       | `.continue/rules/<name>.md`          | -                                              | directory |
 | Roo Code       | `.roo/rules/<name>.md`               | `~/.roo/rules/`                                | directory |
@@ -70,39 +75,36 @@ file per instruction) are noted below; project paths are relative to the reposit
 | Kiro CLI       | `.kiro/steering/<name>.md`           | `~/.kiro/steering/`                            | directory |
 | Trae           | `.trae/rules/<name>.md`              | - (UI-managed)                                 | directory |
 
-Only Cursor (`.cursor/rules/*.mdc`) gets reconstructed `description`/`globs`/`alwaysApply`
-frontmatter; every other agent receives the Markdown body. Many of these agents also read the
-cross-tool `AGENTS.md` standard as a fallback. See the
-[instruction source reference](/docs/configuration#instruction-source-fields) for how instructions are transformed and merged.
+Cursor files get `description`, `globs`, and `alwaysApply` frontmatter. Every other agent gets the
+Markdown body only. See [Instruction Source Fields](/docs/configuration#instruction-source-fields).
 
-Pi merges MCPs into `~/.pi/agent/mcp.json` globally (under `PI_CODING_AGENT_DIR` when set)
-and `.pi/mcp.json` per project, using the same `mcpServers` shape as Claude Code.
+## MCP Destinations
 
-Grok Build merges MCPs into `~/.grok/config.toml` globally and `.grok/config.toml` per project,
-under `[mcp_servers]`. Kasetto only overwrites or removes Grok server keys it wrote.
+Kasetto merges MCP servers into each agent's settings file.
+[How Sync Works](/docs/how-sync-works#supported-config-formats) lists the format for each agent.
+
+- Pi: `~/.pi/agent/mcp.json` globally, under `PI_CODING_AGENT_DIR` when set, and `.pi/mcp.json` per
+  project. The shape is `mcpServers`, as in Claude Code
+- Grok Build: `~/.grok/config.toml` globally and `.grok/config.toml` per project, under `[mcp_servers]`.
+  Kasetto overwrites or removes only the Grok servers it wrote
 
 ## Subagent Destinations
 
-`agents` (subagents) land in each tool's own subagent directory, such as `.claude/agents/` or
-`.github/agents/`, never in the skills path above. Fifteen of these agents support them; see
-[Subagents](/docs/subagents#per-tool-output) for every path, file format, and what each one keeps.
+Kasetto writes subagents, the `agents:` list, to each tool's own directory, such as `.claude/agents/`.
+Fifteen agents support them. [Subagents](/docs/subagents#per-tool-output) lists every path and format.
 
 ## Plugin Destinations
 
-`plugins` are not files Kasetto writes into these directories. Kasetto declares the marketplace and
-enables the plugin in a settings file that only Claude Code (`.claude/settings.json`) and Copilot CLI
-(`.copilot/settings.json`, or `.github/copilot/settings.json` in a project) read. For Codex, in
-global scope only, it runs the `codex plugin` CLI, which records the plugin in
-`$CODEX_HOME/config.toml`. Grok Build also installs through its own CLI in global scope. See
-[Plugins](/docs/plugins#supported-tools).
+Kasetto writes no plugin files. It enables plugins in the settings of Claude Code and GitHub Copilot.
+For Codex and Grok Build, it runs each tool's own CLI, in global scope only.
+[Plugins](/docs/plugins#supported-tools) lists every settings path.
 
 ## Custom Paths
 
-Don't see your agent? Use the `destination` field to point at any path:
+To install into a path no preset covers, set `destination`:
 
 ```yaml
 destination: ~/.my-custom-agent/skills
 ```
 
-If both `agent` and `destination` are set, `destination` wins. See the
-[configuration reference](/docs/configuration#agent-vs-destination) for details.
+If you set both, `destination` wins. See [Agent vs Destination](/docs/configuration#agent-vs-destination).

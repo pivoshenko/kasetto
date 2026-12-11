@@ -3,74 +3,66 @@ title: "Kasetto vs the Alternatives"
 description: "How Kasetto compares to Vercel Skills, Claude plugin marketplaces, dotfiles and symlinks, and copying files by hand."
 ---
 
-**When you need this:** You are already managing AI agent config somehow and want to know whether
-Kasetto solves a problem you actually have.
+This page compares Kasetto with other ways to manage AI agent config.
 
 <Callout type="info">
 
-This page describes these tools as of August 2026. These projects change often, so check each one's
-own documentation before making a decision.
+This page describes these tools as of August 2026. They change often, so check each one's own
+documentation before you decide.
 
 </Callout>
 
 ## The Short Version
 
-Most tools in this space are **installers**: you run a command, a skill lands on disk, and the
-record of what you did is the disk itself. Kasetto is a **package manager**: the config declares
-what should exist, a lock file pins exactly what you got, and sync converges the disk to match.
+Most tools in this space are installers. You run a command, a skill lands on disk, and the disk is
+the only record. Kasetto is a package manager. The config declares what should exist, a lock file
+pins what you got, and sync makes the disk match.
 
-If you work in one repository, on one machine, with one agent, an installer is enough and Kasetto is
-overhead. The difference starts to matter at the second machine, the second agent, or the second
-teammate.
+For one repository, one machine, and one agent, an installer is enough. Kasetto starts to pay off at
+the second machine, the second agent, or the second teammate.
 
 ## Compared to Vercel Skills
 
 [Vercel Skills](https://github.com/vercel-labs/skills) installs skills from a curated catalog. It is
-a good way to discover and try something quickly.
+a good way to find and try a skill.
 
-The differences that matter:
+Kasetto differs in three ways:
 
-- **Source of truth.** With a catalog installer, the answer to "what is installed here" is whatever
-  is on disk. Kasetto's answer is `kasetto.yaml` plus `kasetto.lock`, both committable
-- **Where skills come from.** Kasetto takes any Git URL or local path, including private and
-  self-hosted GitHub, GitLab, Bitbucket, Codeberg, and Gitea. There is no catalog to be accepted
-  into
-- **Asset kinds.** Kasetto syncs skills, MCPs, commands, and instruction files from the
-  same source, not skills alone
+- **Source of truth.** A catalog installer records nothing beyond the files on disk. Kasetto records
+  the install in `kasetto.yaml` and `kasetto.lock`, and you can commit both
+- **Sources.** Kasetto takes any Git URL or local path, including private and self-hosted GitHub,
+  GitLab, Bitbucket, Codeberg, and Gitea. There is no catalog to get into
+- **Asset kinds.** Kasetto syncs skills, MCPs, commands, and instruction files from one source, not
+  skills alone
 
 ## Compared to Claude Plugin Marketplaces
 
-Plugin marketplaces give Claude runtime integrations, installed and managed through the agent
-itself. They are the right tool when you want a capability inside one agent and you want that agent
-to own its lifecycle.
+A plugin marketplace adds runtime integrations that the agent installs and manages itself. Use one
+when you want a capability inside one agent, and you want that agent to own it.
 
-Kasetto sits a layer below and is agent-agnostic. It writes files into the locations agents already
-read, so the same source lands in Claude Code, Cursor, Codex, and 21 others from one `kst sync`.
-The two compose - a marketplace plugin and a Kasetto-managed skill can coexist, because Kasetto
-never touches entries it did not install. Kasetto can also declare the marketplace itself: a
-`plugins:` entry enables a marketplace plugin in Claude Code and Copilot CLI, which then install it
-on their own, and installs it in Codex through the `codex` CLI. See [Plugins](/docs/plugins).
+Kasetto works with any agent. It writes files where agents already read them, so one `kst sync`
+reaches Claude Code, Cursor, Codex, and 21 other agents. A marketplace plugin and a Kasetto skill
+can coexist, because Kasetto never touches entries it did not install. Kasetto can also install
+marketplace plugins through a `plugins:` entry. See [Plugins](/docs/plugins).
 
 ## Compared to Dotfiles and Symlinks
 
-A dotfiles repository with symlinks is the DIY baseline, and for a single machine it works.
+A dotfiles repository with symlinks works for a single machine. It falls short in four places:
 
-Where it runs out:
-
-- **Merging.** A symlink replaces a file. It cannot merge shared rules into a `CLAUDE.md` that also
-  holds repository-specific content. Kasetto uses managed comment blocks so both survive in the same file
-- **Per-agent formats.** Symlinking the same file into `.cursor/rules/` does not give Cursor the
-  MDC frontmatter it expects. Kasetto transforms each asset into the target's native format
-- **Versioning.** Symlinks track your working copy, whatever state it is in. A lock file pins a
-  commit, so a teammate's clone renders exactly what yours does
-- **Windows.** Symlinks need elevated permissions or developer mode; a static binary that copies
-  files does not
+- **Merging.** A symlink replaces a whole file. It cannot add shared rules to a `CLAUDE.md` that
+  also holds repository-specific content. Kasetto writes into a managed comment block, so both
+  survive
+- **Per-agent formats.** A symlink into `.cursor/rules/` does not give Cursor the MDC frontmatter it
+  expects. Kasetto converts each asset into the agent's own format
+- **Versioning.** A symlink follows your working copy. A lock file pins a commit, so a teammate's
+  clone gets exactly what yours has
+- **Windows.** Symlinks need elevated permissions or developer mode. Kasetto copies files and needs
+  neither
 
 ## Compared to Copying Files by Hand
 
-This is what most people actually do, and it works right up until the copies diverge. The failure is
-silent: one repository's conventions go stale and the agent keeps applying the old
-ones.
+Copying files works until the copies diverge. Nothing warns you: one repository's conventions go
+stale, and the agent keeps applying the old ones.
 
 ## Feature Comparison
 
@@ -88,13 +80,13 @@ ones.
 ## When Not to Use Kasetto
 
 - **One repository, one agent, no team.** Copy the file. You do not need a lock file
-- **You want runtime behavior inside one agent.** That is what plugins are for. Kasetto only moves
-  files into place; it never executes what it installs
-- **Your skills are not in Git.** Kasetto reads Git repositories and local directories. If your
-  assets live somewhere else, there is nothing for it to resolve
+- **You want runtime behavior inside one agent.** Use a plugin. Kasetto only puts files in place. It
+  never runs what it installs
+- **Your skills are not in Git.** Kasetto reads Git repositories and local directories, and nothing
+  else
 
 ## Next Steps
 
-- [What is Kasetto?](/docs) - the five-minute tour
-- [Cookbook](/docs/cookbook) - team, monorepo, and pinned-rollout setups
-- [How sync works](/docs/how-sync-works) - the lock contract and merge rules
+- [What is Kasetto?](/docs) walks through a first sync
+- [Cookbook](/docs/cookbook) has team, monorepo, and pinned-rollout setups
+- [How Sync Works](/docs/how-sync-works) explains the lock and the merge rules

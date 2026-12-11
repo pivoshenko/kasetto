@@ -3,15 +3,9 @@ title: "What is Kasetto?"
 description: "Kasetto keeps AI agent skills, MCPs, commands, instructions, subagents, and plugins in one version-controlled YAML file and syncs them to 24 agents."
 ---
 
-**When you need this:** You want a quick, predictable path to "working sync" and you're not sure what Kasetto will modify.
+Kasetto installs AI agent skills, MCP servers, commands, subagents, instructions, and plugins from one `kasetto.yaml` file. This page walks through a first config and a first sync.
 
-**What you'll learn:**
-
-- How to create a config and run your first sync
-- How to preview changes and script CI runs
-- Where to go next for the exact sync/merge guarantees
-
-Once you've [installed Kasetto](/docs/installation), run `kst` to make sure it's available:
+Once you have [installed Kasetto](/docs/installation), run `kst` to check that it is available:
 
 ```bash
 kst
@@ -22,19 +16,19 @@ Usage: kst <COMMAND>
 ...
 ```
 
-Bare `kst` (no subcommand) prints the banner followed by `--help`, just like bare `cargo` or `uv`. Kasetto is CLI-only: every action has a dedicated subcommand. Pipe stdout or pass `--color never` to strip styling.
+With no subcommand, `kst` prints a banner and the help text. To strip colors, pipe the output or pass `--color never`.
 
 ## Creating a Config
 
-Run `kst init` to generate a starter config:
+To create a starter config in the current directory, run `kst init`:
 
 ```bash
 kst init
 ```
 
-Use `kst init --global` to create `$XDG_CONFIG_HOME/kasetto/kasetto.yaml` (or `~/.config/kasetto/kasetto.yaml`).
+To create the global config instead, run `kst init --global`. It writes `$XDG_CONFIG_HOME/kasetto/kasetto.yaml`, or `~/.config/kasetto/kasetto.yaml` if `XDG_CONFIG_HOME` is unset.
 
-Or let Kasetto edit the config for you. `kst add <source>` appends a source (preserving your comments) and syncs it in, and `kst remove <source>` reverses it, the cargo/uv way:
+`kst add <source>` adds a source to the config and syncs it. It keeps your comments. `kst remove <source>` undoes it:
 
 ```bash
 kst add https://github.com/org/skill-pack                       # add every skill
@@ -44,7 +38,7 @@ kst add https://github.com/org/skill-pack --dry-run             # preview the ed
 kst remove https://github.com/org/skill-pack --skill code-reviewer  # reverses the add
 ```
 
-Or create a `kasetto.yaml` by hand:
+You can also write `kasetto.yaml` by hand:
 
 ```yaml
 agent: claude-code
@@ -57,16 +51,11 @@ skills:
       - name: design-system
 ```
 
-<Callout type="tip">
+`agent` picks one of the [supported agents](/docs/agents). For a custom install path, set `destination` instead.
 
-
-Use the `agent` field to target any of the [supported agents](/docs/agents), or use the
-`destination` field for a custom install path.
-
-</Callout>
 ## Syncing Skills
 
-Run `kst sync`:
+To install what the config declares, run `kst sync`:
 
 ```bash
 kst sync
@@ -76,25 +65,21 @@ Syncing skills from 1 source...
 Synced 2 skills in 1.2s
 ```
 
-Kasetto pulls the skills and installs them into the right agent directory. Next time you run `sync`, only what changed gets updated.
-
-[How Sync Works](/docs/how-sync-works) has the exact contract for what gets copied and what gets removed.
+Later runs update only what changed. [How Sync Works](/docs/how-sync-works) explains what Kasetto copies and removes.
 
 ## Syncing from a Remote Config
 
-Pass a shared team config as a URL:
+To use a shared team config, pass its URL:
 
 ```bash
 kst sync --config https://example.com/team-skills.yaml
 ```
 
-For private configs hosted on git providers, set the right env var token first (see [Authentication](/docs/authentication#remote-configs)).
-
-You can also inherit from another config with `extends:`. A child config can pull in everything from a team base and override or extend it. See [Extending Another Config](/docs/configuration#extending-another-config).
+A private config needs a token. See [Authentication](/docs/authentication#remote-configs). A config can also build on another one with `extends:`. See [Extending Another Config](/docs/configuration#extending-another-config).
 
 ## Previewing Changes
 
-Use `--dry-run` to see what a sync would do before it writes anything:
+To see what a sync would do without writing anything, pass `--dry-run`:
 
 ```bash
 kst sync --dry-run
@@ -102,11 +87,11 @@ Would install: code-reviewer, design-system
 Would remove: old-skill
 ```
 
-See [CI & automation](/docs/ci) for recommended CI patterns.
+For CI patterns, see [CI and automation](/docs/ci).
 
 ## MCPs
 
-Kasetto can also manage MCP configs. Add an `mcps` section to your config:
+To manage MCP servers, add an `mcps` section:
 
 ```yaml
 agent: claude-code
@@ -120,13 +105,11 @@ mcps:
     mcps: "*"
 ```
 
-Kasetto merges them into each agent's native settings file during sync.
-
-If you want the exact merge rules and conflict behavior, see [How Sync Works](/docs/how-sync-works#mcps-discovery-and-additive-merge).
+Sync merges the servers into each agent's settings file. See [MCPs: Discovery and Additive Merge](/docs/how-sync-works#mcps-discovery-and-additive-merge) for the merge rules.
 
 ## Exploring What's Installed
 
-Print a table of installed assets:
+To print a table of installed assets, run `kst list`:
 
 ```bash
 kst list                    # all kinds together
@@ -134,19 +117,19 @@ kst list --type skills      # filter to one kind
 kst list --json             # for scripting
 ```
 
-With no `--project` or `--global`, **global and project** installs are shown together (each row labeled by scope).
+Without `--project` or `--global`, the table shows both scopes and labels each row.
 
-To check your local setup:
+To check your setup, run `kst doctor`:
 
 ```bash
 kst doctor
 ```
 
-Doctor shows your version, lock file location, install paths, last sync time, and any skills that failed.
+It shows your version, the lock file location, install paths, the last sync time, and any skills that failed.
 
 ## Using JSON Output
 
-`sync`, `list`, `doctor`, `clean`, and `self update` support `--json` for scripting or CI:
+For scripts and CI, pass `--json`. [Commands](/docs/commands) lists the commands that accept it.
 
 ```bash
 kst sync --json
@@ -157,5 +140,6 @@ kst clean --json
 
 ## Next Steps
 
-See the [configuration reference](/docs/configuration) for the full config schema, browse the
-[commands reference](/docs/commands), or grab a ready-to-use pattern from the [cookbook](/docs/cookbook).
+- [Configuration](/docs/configuration) has the full config schema
+- [Commands](/docs/commands) lists every command and flag
+- [Cookbook](/docs/cookbook) has ready-to-use setups

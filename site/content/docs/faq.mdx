@@ -3,37 +3,29 @@ title: "FAQ"
 description: "Common questions about syncing skills, MCPs, and instructions across AI coding agents."
 ---
 
-**When you need this:** You have a quick "what happens if..." question about syncing skills or MCPs.
-
 ## Will Kasetto Overwrite My MCP Entries?
 
-No. MCP merges are **additive** and existing server entries are **never overwritten**. See [How Sync Works](/docs/how-sync-works#mcps-discovery-and-additive-merge).
+No. Kasetto only adds servers and never overwrites an existing one. See [How Sync Works](/docs/how-sync-works#mcps-discovery-and-additive-merge).
 
 ## What Happens When Two Sources Define the Same MCP Name?
 
-**First write wins** based on config order. Later sources with the same server name are skipped. See [How Sync Works](/docs/how-sync-works#edge-cases).
+The first source in config order wins. Kasetto skips that name in later sources. See [How Sync Works](/docs/how-sync-works#edge-cases).
 
 ## Where Is the Lock File?
 
-- **Global scope**: `$XDG_DATA_HOME/kasetto/kasetto.lock` (default: `~/.local/share/kasetto/kasetto.lock`)
-- **Project scope**: `./kasetto.lock`
-
-See [How Sync Works](/docs/how-sync-works#the-lockfile-contract).
+In `./kasetto.lock` for project scope, and under `$XDG_DATA_HOME/kasetto/` for global scope. See [the lockfile contract](/docs/how-sync-works#the-lockfile-contract).
 
 ## Should I Commit `kasetto.lock`?
 
-Yes. For project scope, commit **both** `kasetto.yaml` and `kasetto.lock`, just like you'd commit `Cargo.lock` or `package-lock.json`. The config says what you want; the lock pins exactly which versions everyone gets. The lock is deterministic and portable (relative paths, no timestamps), so it diffs cleanly. Machine-local runtime state lives in the cache dir and is never committed. See [How Sync Works → The Lockfile Contract](/docs/how-sync-works#the-lockfile-contract).
+Yes, for project scope. Commit it with `kasetto.yaml` so everyone gets the same versions. See [Commit It](/docs/how-sync-works#commit-it).
 
 ## How Do I Update Pinned Versions?
 
-Run `kst sync --update` (alias `-u`) to re-resolve branch / default-HEAD sources and rewrite the pins. A plain `kst sync` honors the lock and won't fetch when destinations already match. Use `kst sync --update <name>` to update only selected entries, or `kst sync --update-local` to re-resolve every local directory source (the usual way to ship your own skill edits without touching remote pins). See [How Sync Works → How `sync` Honors the Lock](/docs/how-sync-works#how-sync-honors-the-lock).
+Run `kst sync --update`. To update only some entries, pass their names. To pick up edits to local directory sources and keep remote pins, run `kst sync --update-local`. See [How `sync` Honors the Lock](/docs/how-sync-works#how-sync-honors-the-lock).
 
 ## How Do I Uninstall Safely?
 
-- To remove tracked installs for a scope: `kst clean`
-- To remove everything including the binary: `kst self uninstall`
-
-See `kst clean` and `kst self uninstall` in [Commands](/docs/commands).
+`kst clean` removes everything Kasetto installed for a scope. `kst self uninstall` also removes the binary. See [`kst clean`](/docs/commands#kst-clean) and [`kst self uninstall`](/docs/commands#kst-self-uninstall).
 
 ## Can I Use Multiple Agents?
 
@@ -41,33 +33,33 @@ Yes. Set `agent` to a list. See [Configuration](/docs/configuration#multiple-age
 
 ## Does Kasetto Run Code from Skills?
 
-No. Skills are copied as directories. Execution is up to the agent you load them into.
+No. Kasetto copies skills as directories. The agent you load them into decides what runs.
 
 ## Can I Pin Sources to a Known-Good Version?
 
-Yes. Use `ref:` with a tag or commit SHA. See [Cookbook](/docs/cookbook#mcp-packs-pinning-and-rollouts).
+Yes. Set `ref:` to a tag or commit SHA. See [Cookbook](/docs/cookbook#mcp-packs-pinning-and-rollouts).
 
 ## What Does `--dry-run` Do?
 
-It prints what would change without writing any files. Useful in CI. See [CI & automation](/docs/ci).
+It prints what would change and writes nothing. See [CI and automation](/docs/ci).
 
 ## Why Didn't My MCPs Show Up?
 
-Most common causes:
+The most common causes:
 
-- The target agent settings file is malformed JSON/TOML
-- The MCP file doesn't contain a top-level `mcpServers` object
+- The target agent's settings file is malformed JSON or TOML
+- The MCP file has no top-level `mcpServers` object
 
-See [How Sync Works](/docs/how-sync-works#edge-cases) (corrupted settings file behavior).
+See [How Sync Works](/docs/how-sync-works#edge-cases) for what happens with a malformed settings file.
 
 ## How Do Remote Configs (`--config https://...`) Authenticate?
 
-Kasetto selects tokens by the URL hostname using the same rules as skill/MCP sources. See [Authentication](/docs/authentication#remote-configs).
+Kasetto picks a token by the URL's host, with the same rules it uses for sources. See [Authentication](/docs/authentication#remote-configs).
 
 ## Why Does `kst sync` Fail Behind a Corporate Proxy?
 
-Kasetto honors the standard proxy environment variables (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, and `NO_PROXY`) and trusts both its own bundled root certificates and your operating system's certificate store. A proxy that re-signs TLS therefore works as long as its CA is installed system-wide. This covers corporate TLS-intercepting proxies and sandboxed environments such as Claude Code cloud sessions.
+Kasetto reads `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, and `NO_PROXY`. It trusts its bundled root certificates and your operating system's certificate store. A proxy that re-signs TLS works if its CA is installed system-wide. This covers sandboxes such as Claude Code cloud sessions.
 
-To point Kasetto at a CA bundle explicitly, set `SSL_CERT_FILE` to a PEM file or `SSL_CERT_DIR` to a list of directories. Setting either one **replaces** the platform store rather than adding to it; the bundled roots stay active, so public certificate authorities keep working either way.
+To use a specific CA bundle, set `SSL_CERT_FILE` to a PEM file, or `SSL_CERT_DIR` to a list of directories. Either one replaces the operating system store. The bundled roots stay active, so public certificate authorities still work.
 
-One consequence worth knowing: because the platform store is trusted, Kasetto accepts any certificate authority your operating system accepts, including an interception CA that can read sync traffic.
+Because Kasetto trusts the operating system store, it accepts any CA your system accepts. That includes an interception CA that can read sync traffic.

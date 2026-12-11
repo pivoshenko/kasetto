@@ -3,7 +3,7 @@ title: "Private Repository Authentication"
 description: "Sync skills and commands from private GitHub, GitLab, Bitbucket, Codeberg, and Gitea repositories using environment tokens."
 ---
 
-Kasetto can pull skills, commands, instructions, and MCP configs from private repositories. No login command or credentials file needed. Set an environment variable and it works.
+Kasetto reads private repositories with a token from an environment variable. There is no login command and no credentials file.
 
 ## Supported Git Hosts
 
@@ -20,33 +20,21 @@ Kasetto can pull skills, commands, instructions, and MCP configs from private re
 
 ### Host Detection Rules
 
-Kasetto identifies the git host from the URL hostname:
+Kasetto picks the host type from the URL hostname:
 
-- **GitLab** - `gitlab.com`, any subdomain of `gitlab.com` (e.g., `sub.gitlab.com`), or any
-  hostname starting with `gitlab.` (e.g., `gitlab.example.com`)
-- **Bitbucket** - `bitbucket.org` or `www.bitbucket.org`
-- **Codeberg / Gitea / Forgejo** - `codeberg.org`, `gitea.com`, `forgejo.org` (and their `www.`
-  variants), plus hostnames starting with `gitea.` or `forgejo.` (e.g.,
-  `gitea.example.org`), unless they already match the GitLab rule
-- **GitHub** - `github.com` and any other hostname not matching the rules above
+- GitLab: `gitlab.com`, any subdomain of `gitlab.com`, or any hostname that starts with `gitlab.`
+- Bitbucket: `bitbucket.org` or `www.bitbucket.org`
+- Codeberg, Gitea, or Forgejo: `codeberg.org`, `gitea.com`, `forgejo.org`, and their `www.` forms. Also any hostname that starts with `gitea.` or `forgejo.`, unless it matches the GitLab rule
+- GitHub: `github.com` and every other hostname
 
-<Callout type="info">
+An unknown hostname with an `owner/repo` path is GitHub Enterprise, so `GITHUB_TOKEN` works for it. An unknown hostname with three or more path segments is treated as GitLab-style.
 
-
-Any unrecognized hostname with an `owner/repo` path (2 segments) is treated as **GitHub
-Enterprise**. This means `ghe.example.com/acme/skills` works automatically with
-`GITHUB_TOKEN`. Unrecognized hostnames with 3+ path segments (e.g.,
-`git.example.com/group/sub/repo`) are treated as **GitLab-style**.
-
-</Callout>
 <Callout type="warn">
 
-
-Self-hosted Gitea or Forgejo instances with arbitrary hostnames (e.g., `git.example.com`)
-are not auto-detected. Use a hostname starting with `gitea.` or `forgejo.` to select
-Gitea-family archive URLs and authentication.
+Kasetto does not detect a self-hosted Gitea or Forgejo instance on any other hostname, such as `git.example.com`. Serve it from a hostname that starts with `gitea.` or `forgejo.`.
 
 </Callout>
+
 ## Environment Variables
 
 ### GitHub
@@ -56,7 +44,7 @@ Gitea-family archive URLs and authentication.
 | `GITHUB_TOKEN` | Personal access token or fine-grained token |
 | `GH_TOKEN`     | Fallback if `GITHUB_TOKEN` is not set       |
 
-Works for `github.com` and GitHub Enterprise Server alike.
+These work for `github.com` and GitHub Enterprise Server.
 
 ```bash
 export GITHUB_TOKEN=ghp_...
@@ -65,12 +53,12 @@ kst sync --config kasetto.yaml
 
 ### GitLab
 
-| Variable       | Description                                            |
-| -------------- | ------------------------------------------------------ |
-| `GITLAB_TOKEN` | Personal or project access token                       |
-| `CI_JOB_TOKEN` | Fallback - automatically set in GitLab CI/CD pipelines |
+| Variable       | Description                                    |
+| -------------- | ---------------------------------------------- |
+| `GITLAB_TOKEN` | Personal or project access token               |
+| `CI_JOB_TOKEN` | Fallback. GitLab CI sets it in every pipeline  |
 
-Works for `gitlab.com` and any self-hosted instance whose hostname starts with `gitlab.`.
+These work for `gitlab.com` and for self-hosted instances whose hostname starts with `gitlab.`.
 
 ```bash
 export GITLAB_TOKEN=glpat-...
@@ -79,25 +67,23 @@ kst sync --config kasetto.yaml
 
 ### Bitbucket Cloud
 
-Bitbucket has two options:
+Set either an API token pair or an app password pair. Kasetto tries the API token first.
 
-**Method 1 - API token:**
+API token:
 
 | Variable          | Description           |
 | ----------------- | --------------------- |
 | `BITBUCKET_EMAIL` | Account email address |
 | `BITBUCKET_TOKEN` | Atlassian API token   |
 
-**Method 2 - App password:**
+App password:
 
 | Variable                 | Description                                                 |
 | ------------------------ | ----------------------------------------------------------- |
 | `BITBUCKET_USERNAME`     | Bitbucket username                                          |
-| `BITBUCKET_APP_PASSWORD` | App password (create at Bitbucket Settings > App passwords) |
+| `BITBUCKET_APP_PASSWORD` | App password, created in Bitbucket Settings > App passwords |
 
-Method 1 is tried first; if those variables aren't set, Method 2 is used.
-
-### Codeberg / Gitea / Forgejo
+### Codeberg, Gitea, and Forgejo
 
 | Variable         | Description                             |
 | ---------------- | --------------------------------------- |
@@ -105,19 +91,17 @@ Method 1 is tried first; if those variables aren't set, Method 2 is used.
 | `CODEBERG_TOKEN` | Fallback if `GITEA_TOKEN` is not set    |
 | `FORGEJO_TOKEN`  | Fallback if neither of the above is set |
 
-All three are checked in order. The first one found is used for any Gitea-family host,
-including self-hosted instances whose hostnames start with `gitea.` or `forgejo.`.
+Kasetto uses the first one that is set for every Gitea-family host.
 
 ## Remote Configs
 
-Authentication also applies when you fetch a config via `--config <url>` or `extends`. The token is chosen based on the URL hostname, using the same detection rules above.
+The same tokens apply when you fetch a config with `--config <url>` or `extends:`. Kasetto picks the token by hostname, with the rules above.
 
 ```bash
 export GITHUB_TOKEN=ghp_...
 kst sync --config https://github.com/org/private-repo/blob/main/kasetto.yaml
 ```
 
-Browser URLs containing `/src/branch/` on recognized Gitea-family hosts are rewritten
-to `/raw/branch/` before fetching the config.
+On a Gitea-family host, Kasetto rewrites a `/src/branch/` browser URL to `/raw/branch/` before it fetches the config.
 
-If the URL points to a private resource and no matching token is set, Kasetto reports an HTTP error with a hint about which variable to set.
+If the config is private and no matching token is set, Kasetto reports an HTTP error that names the variable to set.

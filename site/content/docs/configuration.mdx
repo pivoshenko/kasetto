@@ -1,28 +1,9 @@
 ---
 title: "Configuring kasetto.yaml"
-description: "Declare skills, commands, subagents, MCPs, instructions, and plugins in one kasetto.yaml - sources, agents, scope, and composing configs with extends."
+description: "Declare skills, commands, subagents, MCPs, instructions, and plugins in one kasetto.yaml, and compose configs with extends."
 ---
 
-When `--config` is omitted, Kasetto looks for config in this order:
-
-1. `$KASETTO_CONFIG` env var
-2. `./kasetto.yaml`
-3. `source:` key in `$XDG_CONFIG_HOME/kasetto/config.yaml`
-4. `$XDG_CONFIG_HOME/kasetto/kasetto.yaml` (or `~/.config/kasetto/kasetto.yaml`)
-
-Point it at a specific file or URL with `--config`, or run `kst init` for local `./kasetto.yaml` (`kst init --global` writes the global config file).
-To persist a remote URL as your default, add a `source:` key to `~/.config/kasetto/config.yaml` (see [Persisting a Default Remote Config](#persisting-a-default-remote-config)).
-
-<Callout type="info">
-
-Two similarly named files live in `~/.config/kasetto/`, and they do different jobs:
-
-- **`kasetto.yaml`** is a config. It holds your agents, skills, MCPs, commands, subagents, instructions, and plugins. `kst init --global` writes this one
-- **`config.yaml`** is a preferences file. Its only job is a `source:` key naming the config to use, and it never contains skills itself
-
-Because `./kasetto.yaml` is checked first, a project that has its own config always wins over a persisted `source:`.
-
-</Callout>
+`kasetto.yaml` declares what Kasetto installs and which agents receive it. Run `kst init` to create one in the current directory, or `kst init --global` to create the global config.
 
 ## Example
 
@@ -87,43 +68,60 @@ plugins:
 ```
 {/* kasetto-config:end */}
 
+## Config Discovery
+
+To use a specific config, pass `--config` with a path or an HTTPS URL. Without `--config`, Kasetto checks these in order:
+
+1. `$KASETTO_CONFIG`
+2. `./kasetto.yaml`
+3. The `source:` key in `$XDG_CONFIG_HOME/kasetto/config.yaml`
+4. `$XDG_CONFIG_HOME/kasetto/kasetto.yaml`, which defaults to `~/.config/kasetto/kasetto.yaml`
+
+Because `./kasetto.yaml` comes before `source:`, a project with its own config always uses it.
+
+<Callout type="info">
+
+`~/.config/kasetto/` can hold two files with different jobs. `kasetto.yaml` is a config, and `kst init --global` writes it. `config.yaml` holds only the `source:` key that names the config to use. See [Persisting a Default Remote Config](#persisting-a-default-remote-config).
+
+</Callout>
+
 ## Reference
 
 ### Top-Level Fields
 
-| Key           | Required | Description                                                         |
-| ------------- | -------- | ------------------------------------------------------------------- |
-| `agent`       | no       | One or more [supported agent presets](/docs/agents) - string or list |
-| `destination` | no       | Explicit install path - overrides `agent` if both are set           |
-| `scope`       | no       | `"global"` (default) or `"project"` - where to install              |
-| `skills`      | **yes**  | List of skill sources                                               |
-| `mcps`        | no       | List of MCP sources or inline definitions                           |
-| `commands`    | no       | List of command sources                                             |
-| `agents`      | no       | List of [subagent](/docs/subagents) sources. Not the same key as `agent`, which names the target tools |
-| `instructions`       | no       | List of instruction sources (CLAUDE.md / .cursor/rules / AGENTS.md ...)      |
-| `plugins`     | no       | List of [plugin](/docs/plugins) marketplace sources, enabled in Claude Code and Copilot CLI settings and installed in Codex and Grok Build through their CLIs |
-| `secrets`     | no       | Secret-injection policy for `${kst_...}` placeholders (see [Secret Injection](/docs/secrets)) |
-| `extends`     | no       | Path or URL of a parent config to inherit from (string or list)     |
-| `audit`       | no       | Security gate for `sync` (see [Audit](#audit))                      |
+| Key            | Required | Description                                                                                       |
+| -------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `agent`        | no       | One or more [supported agents](/docs/agents), as a string or a list                               |
+| `destination`  | no       | Install path. Overrides `agent` if both are set                                                   |
+| `scope`        | no       | `"global"` (default) or `"project"`                                                               |
+| `skills`       | no       | Skill sources                                                                                     |
+| `mcps`         | no       | MCP sources or inline definitions                                                                 |
+| `commands`     | no       | Command sources                                                                                   |
+| `agents`       | no       | [Subagent](/docs/subagents) sources. Not the same key as `agent`, which names the target agents   |
+| `instructions` | no       | Instruction sources, such as `CLAUDE.md`, `.cursor/rules`, or `AGENTS.md`                         |
+| `plugins`      | no       | [Plugin](/docs/plugins) marketplace sources                                                       |
+| `secrets`      | no       | Policy for `${kst_...}` placeholders. See [Secret Injection](/docs/secrets)                       |
+| `extends`      | no       | Path or URL of a parent config, as a string or a list. See [Extending Another Config](#extending-another-config) |
+| `audit`        | no       | Security gate for `sync`. See [Audit](#audit)                                                     |
 
 ### Skill Source Fields
 
-| Key       | Required | Description                                                                                    |
-| --------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `source`  | **yes**  | Git host URL or local path (GitHub, GitLab, Bitbucket, Codeberg/Gitea)                         |
-| `branch`  | no       | Branch for remote sources (default: `main`, falls back to `master`)                            |
-| `ref`     | no       | Git tag, commit SHA, or ref - takes priority over `branch`                                     |
-| `sub-dir` | no       | Relative subdirectory within the source used as the discovery root (`sub_dir` alias supported) |
-| `skills`  | **yes**  | `"*"` for all, or a list of names / `{ name, path }` objects                                   |
+| Key       | Required | Description                                                                             |
+| --------- | -------- | --------------------------------------------------------------------------------------- |
+| `source`  | **yes**  | Repository URL on GitHub, GitLab, Bitbucket, Codeberg, or Gitea, or a local path        |
+| `branch`  | no       | Branch of a remote source. Defaults to `main`, then falls back to `master`              |
+| `ref`     | no       | Tag, commit SHA, or other ref. Takes priority over `branch`                             |
+| `sub-dir` | no       | Subdirectory of the source to search for skills. `sub_dir` also works                   |
+| `skills`  | **yes**  | `"*"` for all, or a list of names or `{ name, path }` objects                           |
 
 ### Skill Entry Fields
 
-Each entry in the `skills` list can be a string (the skill name) or an object:
+Each entry in the `skills` list is a skill name or an object:
 
-| Key    | Required | Description                                                                                   |
-| ------ | -------- | --------------------------------------------------------------------------------------------- |
-| `name` | **yes**  | Name of the skill directory to install                                                        |
-| `path` | no       | Parent directory containing `<name>/SKILL.md`, resolved relative to the source root (or `sub-dir` if set). Absolute paths are honored as-is. |
+| Key    | Required | Description                                                                                                                     |
+| ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `name` | **yes**  | Name of the skill directory to install                                                                                          |
+| `path` | no       | Directory that holds `<name>/SKILL.md`, relative to the source root, or to `sub-dir` if set. An absolute path is used as is |
 
 | Form                                | Resolves to                                |
 | ----------------------------------- | ------------------------------------------ |
@@ -134,22 +132,20 @@ Each entry in the `skills` list can be a string (the skill name) or an object:
 
 ### MCP Source Fields
 
-| Key      | Required | Description                                                          |
-| -------- | -------- | -------------------------------------------------------------------- |
-| `source` | **yes**  | Git host URL or local path containing MCP config              |
-| `branch` | no       | Branch for remote sources (default: `main`, falls back to `master`)  |
-| `ref`    | no       | Git tag, commit SHA, or ref - takes priority over `branch`           |
-| `mcps`   | **yes**  | `"*"` to discover all, or a list of names / `{ name, path }` objects |
+| Key      | Required | Description                                                           |
+| -------- | -------- | --------------------------------------------------------------------- |
+| `source` | **yes**  | Repository URL or local path that holds MCP pack files                |
+| `branch` | no       | Branch of a remote source. Defaults to `main`, then falls back to `master` |
+| `ref`    | no       | Tag, commit SHA, or other ref. Takes priority over `branch`           |
+| `mcps`   | **yes**  | `"*"` for all, or a list of names or `{ name, path }` objects         |
 
-When `mcps: "*"`, Kasetto auto-discovers MCP config files in this order:
+With `mcps: "*"`, Kasetto finds every pack file in the source. [How sync works](/docs/how-sync-works#mcps-discovery-and-additive-merge) lists where it looks and how it merges servers into each agent's settings.
 
-1. `.mcp.json` at the source root
-2. `mcp.json` at the source root
-3. Any `.json` file inside the `mcps/` subdirectory
+A pack can reference a secret with a `${kst_<name>}` placeholder instead of committing it. See [Secret Injection](/docs/secrets).
 
 ### MCP Entry Fields
 
-Each entry in the `mcps` list can be a plain string (name) or an object, the same as skill entries:
+Each entry in the `mcps` list is a name or an object, like skill entries:
 
 | Form                              | Resolves to             |
 | --------------------------------- | ----------------------- |
@@ -159,21 +155,11 @@ Each entry in the `mcps` list can be a plain string (name) or an object, the sam
 | `- { name: x, path: dir }`        | `dir/x.json`            |
 | `- { name: x, path: nested/dir }` | `nested/dir/x.json`     |
 
-Paths are resolved relative to the source root; absolute paths are honored as-is. `.json` is appended automatically when the name has no extension.
-
-
-MCP config files must contain a `mcpServers` object with server definitions. Servers are merged
-into each selected agent's native settings file when that agent supports MCP (e.g., `.claude.json`
-for Claude Code, `.cursor/mcp.json` for Cursor). See [how sync works](/docs/how-sync-works) for merge behavior details.
-
-A pack can reference secrets with `${kst_<name>}` placeholders (tokens, passwords, API keys) instead
-of committing them. They're resolved at sync time from the environment or a credentials file. See
-[Secret Injection](/docs/secrets).
+Paths are relative to the source root. An absolute path is used as is. Kasetto appends `.json` when the name has no extension.
 
 ### Inline MCP Definitions
 
-For machine-specific servers, omit `source` and provide `name` and `servers` directly.
-`servers` has the same shape as a pack file's `mcpServers` object:
+For a server that only one machine needs, omit `source` and give `name` and `servers`. `servers` has the same shape as the `mcpServers` object in a pack file:
 
 ```yaml
 mcps:
@@ -186,35 +172,31 @@ mcps:
           Authorization: Bearer ${kst:pass:tokens/gitea-mcp}
 ```
 
-Inline and source-based entries can coexist; each entry uses exactly one shape, and a config with
-duplicate inline names fails to load. With `extends`, an inline entry replaces a parent entry with
-the same `name`. Inline definitions need no fetch, so `kst lock` pins them fully. Under
-`sync --locked`, an inline entry's hash must match the lock (a changed definition is drift), and
-missing agent settings are restored offline. Removing or renaming an inline entry prunes its
-servers. Secrets resolve only into agent settings, so use `kst sync --update laptop-extras` to
-rotate a secret while the definition is unchanged. Edit inline entries directly in YAML; `kst add`
-and `kst remove` manage source-based entries.
+A config can mix inline and source entries, but each entry uses one shape. Two inline entries cannot share a name. With `extends`, an inline entry replaces a parent entry with the same `name`. Removing or renaming an inline entry removes its servers.
+
+Inline definitions need no download, so `kst lock` pins them fully. Under `kst sync --locked`, a changed definition counts as drift, and missing agent settings are restored offline.
+
+Secrets resolve only into agent settings. To rotate a secret while the definition stays the same, run `kst sync --update laptop-extras`.
+
+`kst add` and `kst remove` manage only source entries. Edit inline entries in the YAML.
 
 ### Instruction Source Fields
 
-Instructions wire each agent's instruction file (`CLAUDE.md`, `.cursor/rules/*.mdc`, `AGENTS.md`,
-`.github/copilot-instructions.md`, and so on) from a single source. An instruction is Markdown with
-optional YAML frontmatter, discovered in the source's `instructions/` directory.
+An instruction is a Markdown file, with optional YAML frontmatter, in the source's `instructions/` directory. Kasetto writes it into each agent's instruction file, such as `CLAUDE.md`, `.cursor/rules/*.mdc`, `AGENTS.md`, or `.github/copilot-instructions.md`.
 
-| Key       | Required | Description                                                                                    |
-| --------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `source`  | **yes**  | Git host URL or local path containing a `instructions/` directory                                      |
-| `branch`  | no       | Branch for remote sources (default: `main`, falls back to `master`)                            |
-| `ref`     | no       | Git tag, commit SHA, or ref - takes priority over `branch`                                     |
-| `sub-dir` | no       | Relative subdirectory within the source used as the discovery root (`sub_dir` alias supported) |
-| `instructions`   | **yes**  | `"*"` to discover all, or a list of names / `{ name, path }` objects                           |
+| Key            | Required | Description                                                                     |
+| -------------- | -------- | ------------------------------------------------------------------------------- |
+| `source`       | **yes**  | Repository URL or local path that holds an `instructions/` directory            |
+| `branch`       | no       | Branch of a remote source. Defaults to `main`, then falls back to `master`      |
+| `ref`          | no       | Tag, commit SHA, or other ref. Takes priority over `branch`                     |
+| `sub-dir`      | no       | Subdirectory of the source to search for instructions. `sub_dir` also works     |
+| `instructions` | **yes**  | `"*"` for all, or a list of names or `{ name, path }` objects                   |
 
-When `instructions: "*"`, Kasetto walks `instructions/**/*.{md,mdc}` (nested directories namespace with `:`,
-e.g. `house:security`).
+With `instructions: "*"`, Kasetto reads every `.md` and `.mdc` file under `instructions/`. A nested directory becomes a `:` prefix, so `instructions/house/security.md` is named `house:security`.
 
 ### Instruction Entry Fields
 
-Each entry in the `instructions` list can be a plain string (name) or an object, the same as command entries:
+Each entry in the `instructions` list is a name or an object, like command entries:
 
 | Form                              | Resolves to                       |
 | --------------------------------- | --------------------------------- |
@@ -224,23 +206,16 @@ Each entry in the `instructions` list can be a plain string (name) or an object,
 
 ### How Instructions Land per Agent
 
-Each instruction is transformed into the target agent's native format. Two destination shapes exist:
+Kasetto converts each instruction to the target agent's format. An agent gets one of two shapes:
 
-- **Aggregate file**: many instructions merge into one shared file (`CLAUDE.md`, `AGENTS.md`,
-  `GEMINI.md`, `.github/copilot-instructions.md`, ...). Each instruction is wrapped in a managed
-  `<!-- kasetto:instruction:ID ... -->` comment block, so your own hand-written content and other instructions in
-  the same file are preserved. `remove`/`clean` strip only kasetto's blocks and never delete the
-  file
-- **Per-instruction directory**: one file per instruction. Cursor (`.cursor/rules/<name>.mdc`) gets reconstructed
-  MDC frontmatter (`description`, `globs`, `alwaysApply`); other directory agents
-  (`.windsurf/rules`, `.clinerules`, `.continue/rules`, ...) get the Markdown body only
+- A shared file, such as `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `.github/copilot-instructions.md`. Kasetto wraps each instruction in a managed `<!-- kasetto:instruction:ID ... -->` block, so your own text and other instructions in the file stay. `kst remove` and `kst clean` strip only Kasetto's blocks and never delete the file
+- One file per instruction. Cursor gets `.cursor/rules/<name>.mdc` with MDC frontmatter: `description`, `globs`, and `alwaysApply`. Other agents, such as `.windsurf/rules`, `.clinerules`, or `.continue/rules`, get only the Markdown body, without `globs` or `alwaysApply`
 
-`globs`/`alwaysApply` are only meaningful for Cursor; they are dropped for agents that don't scope
-instructions. See [supported agents](/docs/agents) for the per-agent destinations.
+[Supported agents](/docs/agents#instruction-destinations) lists each agent's destination.
 
 ## Audit
 
-The `audit` block turns on the security gate that runs after every `kst sync`. Without it, `kst audit` still reports verdicts on demand; the block only adds enforcement.
+The `audit` block turns on a security gate that runs after every `kst sync`. Without it, `kst audit` still reports on demand, but sync never fails on a finding.
 
 ```yaml
 audit:
@@ -250,20 +225,26 @@ audit:
 
 | Key                  | Required | Description                                                                  |
 | -------------------- | -------- | ---------------------------------------------------------------------------- |
-| `fail-on`            | no       | Minimum severity that fails a sync: `low`, `medium`, `high`, or `critical`. Any other value (including `safe`) is a config error. Omit it and sync never audits. |
-| `fail-on-unverified` | no       | `true` makes the gate fail closed: an asset it cannot verify fails the sync instead of only warning. Defaults to `false`, and only acts when `fail-on` (or `--audit`) turns the gate on. |
+| `fail-on`            | no       | Lowest severity that fails a sync: `low`, `medium`, `high`, or `critical`. Any other value, including `safe`, is a config error. Without it, sync does not audit |
+| `fail-on-unverified` | no       | `true` fails the sync on an asset the gate cannot verify, instead of only warning. Defaults to `false`. Acts only when `fail-on` or `--audit` turns the gate on |
 
-After installing, the gate audits every skill and MCP in the lock, exactly as [`kst audit`](/docs/commands#kst-audit) does, and the run exits non-zero if any is at or above the threshold. Subagents and plugins are listed as unverified, since nothing audits them, so they fail the gate only under `fail-on-unverified`. The files stay installed: the exit code is what stops a CI job before the environment is used. `kst sync --audit [level]` turns the gate on for one run (or overrides the configured level), `--fail-on-unverified` is the flag form of `fail-on-unverified`, and `--no-audit` skips the gate whatever else is set. `kst add` and `kst remove` honor the configured policy in their follow-up sync. Dry runs skip the gate, since they install nothing. The verdict is recorded in the sync report (`audit` in `kst sync --json`) and surfaces in `kst doctor` as a failed asset until the next sync.
+After installing, the gate audits every skill and MCP in the lock, the same way [`kst audit`](/docs/commands#kst-audit) does. The sync exits non-zero if any of them is at or above `fail-on`. The files stay installed, and the exit code is what stops a CI job.
 
-<Callout type="info">
+Nothing audits subagents and plugins, so the gate lists them as unverified. They fail the gate only with `fail-on-unverified`.
 
-By default the gate never fails on missing data: an asset it cannot verify (skills.sh, OSV, or deps.dev unreachable, a non-`github.com` skill source, no audit yet, a partner answer nobody can classify) only adds a warning. Set `fail-on-unverified: true` (or pass `--fail-on-unverified`) to fail closed instead; on an offline runner every lookup fails, so that setting fails every asset there. Skill verdicts are repository-level on skills.sh, not pinned to your locked commit.
+`kst add` and `kst remove` apply the gate in their follow-up sync. A dry run skips it. The verdict appears under `audit` in `kst sync --json`, and `kst doctor` lists a failed asset until the next sync.
+
+To change the gate for one run, pass `--audit`, `--fail-on-unverified`, or `--no-audit` to [`kst sync`](/docs/commands#kst-sync).
+
+<Callout type="warn">
+
+On an offline runner every lookup fails, so `fail-on-unverified: true` fails every asset there. [`kst audit`](/docs/commands#kst-audit) lists what else leaves an asset unverified.
 
 </Callout>
 
 ## Extending Another Config
 
-Use `extends` to inherit from a parent config. Local relative paths resolve against the extending file's directory; HTTPS URLs are fetched with the same auth env vars as `--config`.
+Use `extends` to inherit from a parent config. A relative path resolves against the directory of the extending file. Kasetto fetches an HTTPS URL with the same tokens as `--config`.
 
 ```yaml
 # child.yaml
@@ -274,7 +255,7 @@ skills:
     skills: "*"
 ```
 
-`extends` accepts a single string or a list. With a list, parents merge left-to-right; the child overrides them all.
+`extends` takes a string or a list. Parents in a list merge from left to right, and the child overrides them all.
 
 ```yaml
 extends:
@@ -284,49 +265,43 @@ extends:
 
 ### Merge Rules
 
-| Field         | Rule                                                                                                                          |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `destination` | Replace - child wins                                                                                                          |
-| `scope`       | Replace - child wins                                                                                                          |
-| `agent`       | Replace - child wins                                                                                                          |
-| `skills`      | Merge by `(source, ref-or-branch, sub-dir)` identity. Same identity replaces; new entries append.                             |
-| `mcps`        | Same as `skills` (`sub-dir` is always empty for MCP sources, so identity is `(source, ref-or-branch)`).                       |
-| `commands`    | Same as `skills`.                                                                                                            |
-| `agents`      | Same as `skills`.                                                                                                            |
-| `instructions`       | Same as `skills`.                                                                                                            |
-| `plugins`     | Same as `skills`.                                                                                                            |
+| Field          | Rule                                                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| `destination`  | Child replaces parent                                                                                     |
+| `scope`        | Child replaces parent                                                                                     |
+| `agent`        | Child replaces parent                                                                                     |
+| `skills`       | Merge by `(source, ref-or-branch, sub-dir)`. An entry with the same identity replaces, a new one appends |
+| `mcps`         | Same as `skills`. MCP sources have no `sub-dir`, so the identity is `(source, ref-or-branch)`             |
+| `commands`     | Same as `skills`                                                                                          |
+| `agents`       | Same as `skills`                                                                                          |
+| `instructions` | Same as `skills`                                                                                          |
+| `plugins`      | Same as `skills`                                                                                          |
 
-Identity-based merging lets a child *narrow* a parent's `skills: "*"` to a specific list, or pin a different `ref`, while still adding new sources.
+This lets a child narrow a parent's `skills: "*"` to a list, or pin a different `ref`, and still add new sources.
 
-Cycles are detected and rejected. Maximum chain depth is 8.
+Kasetto rejects cycles. A chain of `extends` can be at most 8 levels deep.
 
 ## Remote Configs
 
-Kasetto can fetch configs from any HTTPS URL:
+`--config` takes an HTTPS URL as well as a path, so a team can share one config without copying it into every repository:
 
 ```bash
 kst sync --config https://example.com/team-skills.yaml
 ```
 
-Great for sharing a single config across a team without checking it into every repository.
-
-### Real-World Example
-
-[pivoshenko/pivoshenko.ai](https://github.com/pivoshenko/pivoshenko.ai) is a public config that pulls skills from several community packs for Claude Code and OpenCode:
-
-```bash
-kst sync --config https://github.com/pivoshenko/pivoshenko.ai/blob/main/kasetto.yaml
-```
-
-Kasetto recognises browser URLs from GitHub, GitLab, and Gitea / Codeberg / Forgejo, and auto-rewrites them to the matching raw-content endpoint. You can paste any of these directly:
+You can paste a browser URL from GitHub, GitLab, Gitea, Codeberg, or Forgejo. Kasetto rewrites it to the raw file URL and prints a `note: rewrote browser URL to raw content: ...` line. For example:
 
 - `https://github.com/owner/repo/blob/main/kasetto.yaml`
 - `https://gitlab.com/group/repo/-/blob/main/kasetto.yaml`
 - `https://codeberg.org/owner/repo/src/branch/main/kasetto.yaml`
 
-Kasetto prints a short `note: rewrote browser URL to raw content: ...` line so you can see what was fetched. Authentication is resolved against the rewritten host, so the same tokens that work for raw URLs apply here too.
+[pivoshenko/pivoshenko.ai](https://github.com/pivoshenko/pivoshenko.ai) is a public config you can try:
 
-If the URL points to a private repository, Kasetto uses the same token-based authentication as skill sources. See [authentication](/docs/authentication) for the full list of supported environment variables.
+```bash
+kst sync --config https://github.com/pivoshenko/pivoshenko.ai/blob/main/kasetto.yaml
+```
+
+For a private repository, Kasetto uses the same tokens as for sources, matched against the rewritten host. See [Authentication](/docs/authentication#remote-configs).
 
 ### Persisting a Default Remote Config
 
@@ -337,15 +312,13 @@ To stop passing `--config` on every run, put the URL in the `source:` key of `~/
 source: https://github.com/pivoshenko/pivoshenko.ai/blob/main/kasetto.yaml
 ```
 
-Bare `kst sync` now resolves that URL on its own, on every machine where you drop the same two-line file. Browser URLs are rewritten here exactly as they are for `--config`, and private repositories authenticate the same way.
+A bare `kst sync` then uses that URL on every machine with the same file. Browser URLs and private repositories work as they do with `--config`. [Config Discovery](#config-discovery) lists what takes precedence over `source:`.
 
-Three things still take precedence, in this order: `$KASETTO_CONFIG`, an explicit `--config`, and a `./kasetto.yaml` in the current directory. That last one matters most in practice. Inside a repository that ships its own config, the persisted `source:` is ignored, so a global default and a project config coexist without either fighting the other.
-
-The value does not have to be a URL. An absolute local path works too, which is useful for keeping a config outside the repositories that consume it.
+The value can also be an absolute local path, to keep a config outside the repositories that use it.
 
 ## Multiple Agents
 
-The `agent` field accepts a single value or a list. With a list, Kasetto installs each asset into every selected agent that supports that asset type:
+`agent` takes one agent or a list. Kasetto installs each asset into every listed agent that supports that asset kind:
 
 ```yaml
 agent:
@@ -358,52 +331,30 @@ skills:
     skills: "*"
 ```
 
-Handy when you juggle multiple agents and want them all to share the same skill set.
-
 ## Agent vs Destination
 
-If you set both, `destination` wins. Use `agent` for convenience with [supported presets](/docs/agents), or `destination` when you need full control over the install path.
+If you set both, `destination` wins. Use `agent` for a [supported agent](/docs/agents). Use `destination` to control the install path, such as for an agent that Kasetto does not support.
 
-<Callout type="tip">
-
-
-Use `destination` when targeting an agent that isn't in the supported list.
-
-</Callout>
 ## Scope: Global vs Project
 
-By default, skills are installed globally into the agent's home-directory path. Add `scope: project` to your config, or pass `--project` on the command line, to install into the current project directory instead.
-
-The `--project` / `--global` flags always override whatever `scope` is set in the config file.
+By default, Kasetto installs into each agent's directory in your home. To install into the current project instead, set `scope: project` or pass `--project`. The `--project` and `--global` flags override `scope` in the config.
 
 ## Environment Variables
 
-These environment variables affect Kasetto's behavior:
-
-| Variable          | Effect                                                                                          |
-| ----------------- | ----------------------------------------------------------------------------------------------- |
-| `NO_COLOR`        | Disables colored output. Set to any value.                                                      |
-| `CLICOLOR_FORCE`  | Forces color even when stdout is not a TTY. Set automatically by `--color always`.              |
-| `KASETTO_CONFIG`  | Overrides config discovery to use the exact path or URL (see [Configuration](#configuration)).  |
-| `KASETTO_NO_CACHE`| Disables the on-disk source and audit caches, forcing a fresh download + extract on every fetch and a fresh lookup on every audit. Set to any value. |
-| `KASETTO_NO_UPDATE_CHECK` | Disables the daily update check (see [Update Check](#update-check)). Set to any value other than `0`. |
-| `PI_CODING_AGENT_DIR` | Overrides Pi's global resource root (default `~/.pi/agent`), matching Pi's native environment variable. |
+| Variable                  | Effect                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `NO_COLOR`                | Any value disables colored output                                                                        |
+| `CLICOLOR_FORCE`          | Forces color when stdout is not a TTY. `--color always` sets it                                          |
+| `KASETTO_CONFIG`          | Path or URL of the config to use. See [Config Discovery](#config-discovery)                              |
+| `KASETTO_NO_CACHE`        | Any value disables the source and audit caches. Every fetch downloads and extracts again, and every audit looks up again |
+| `KASETTO_NO_UPDATE_CHECK` | Any value other than `0` disables the daily [update check](#update-check)                                |
+| `PI_CODING_AGENT_DIR`     | Overrides Pi's global directory, `~/.pi/agent` by default. Pi reads the same variable                    |
 
 ## Update Check
 
-Once every 24 hours, Kasetto asks `https://kasetto.dev/latest` for the newest
-released version and caches the answer next to its other cache files. If a newer
-version exists, the next command ends with a single yellow notice. The request
-runs on a background thread and any failure is silent, so being offline or
-behind a proxy never slows a command down or breaks it.
+Once every 24 hours, Kasetto asks `https://kasetto.dev/latest` for the newest version and caches the answer. If a newer version exists, the next command ends with a one-line notice. The check runs in the background. If it fails, such as offline or behind a proxy, the command runs as normal and prints nothing about it.
 
-The endpoint records the hit as an anonymous counter, which is how the project
-measures how many installs are actively in use. What is stored is a salted
-digest of the request IP and user agent, never the IP itself. The digest is
-stamped with the period it counts and rotates with it: the daily counter cannot
-be correlated beyond that day, the weekly one beyond that ISO week. Nothing
-identifies a machine across periods, and no raw address is ever written. Binary
-downloads for `kst self-update` still go straight to GitHub.
+The endpoint counts each request anonymously, which is how the project measures active installs. It stores a salted digest of the IP and user agent, never the IP. The digest changes with each counting period, so the daily count cannot be linked past that day, or the weekly count past that ISO week. `kst self update` still downloads binaries straight from GitHub.
 
 To opt out, set `KASETTO_NO_UPDATE_CHECK` to any value other than `0`:
 
@@ -411,5 +362,4 @@ To opt out, set `KASETTO_NO_UPDATE_CHECK` to any value other than `0`:
 export KASETTO_NO_UPDATE_CHECK=1
 ```
 
-No request is made and no notice is printed. `kst doctor` then reports the
-update check as `not yet checked`.
+Kasetto then makes no request and prints no notice. `kst doctor` reports the update check as `not yet checked`.

@@ -1,15 +1,14 @@
 ---
 title: "Commands"
-description: "Share custom commands and prompt templates across Claude Code, Cursor, Codex, and Gemini CLI from a single source."
+description: "Write a command once and install it into every agent that supports commands."
 ---
 
-Kasetto can sync user-defined **commands** (a.k.a. custom prompt templates) into
-every agent that supports them. Commands are authored once in Claude-Code-style Markdown
-with YAML frontmatter, then transformed on the fly into each agent's native format.
+A command is a prompt template that you run by name. You write it once in Claude Code's format, and
+Kasetto converts it for each agent.
 
 ## Source Format
 
-A command repository contains a `commands/` directory. Files are Markdown with YAML frontmatter:
+Put commands in a `commands/` directory. Each command is a Markdown file with YAML frontmatter:
 
 ```markdown
 ---
@@ -21,11 +20,11 @@ model: claude-opus-4-7
 Review PR $ARGUMENTS and call out anything risky.
 ```
 
-Subdirectories under `commands/` become `:`-separated namespaces:
+Each subdirectory adds a namespace, separated by `:`:
 
-- `commands/commit.md` → `commit`
-- `commands/git/commit.md` → `git:commit`
-- `commands/git/work/status.md` → `git:work:status`
+- `commands/commit.md` becomes `commit`
+- `commands/git/commit.md` becomes `git:commit`
+- `commands/git/work/status.md` becomes `git:work:status`
 
 ## Config
 
@@ -43,15 +42,15 @@ commands:
         path: ops          # → ops/deploy.md in the source
 ```
 
-The `commands` field accepts the same shapes as `mcps`:
+The `commands` field takes one of these:
 
-- `"*"`: discover every `.md` file under `commands/`
-- A list of namespaced names (`git:commit`, `review-pr`)
-- A list of `{ name, path }` objects to load from custom subdirectories
+- `"*"`, for every `.md` file under `commands/`
+- A list of command names, such as `git:commit` or `review-pr`
+- A list of `{ name, path }` objects, for commands outside `commands/`
 
 ## Per-Agent Output Formats
 
-Kasetto rewrites each command into the format expected by the destination agent:
+A `-` means the agent has no commands in that scope:
 
 | Agent           | Global directory                       | Project directory      | Format                  |
 | --------------- | -------------------------------------- | ---------------------- | ----------------------- |
@@ -73,15 +72,13 @@ Kasetto rewrites each command into the format expected by the destination agent:
 | pi              | `~/.pi/agent/prompts/`                 | `.pi/prompts/`         | Markdown + frontmatter  |
 | zcode           | `~/.zcode/commands/`                   | `.zcode/commands/`     | Markdown + frontmatter  |
 
-Agents not listed (antigravity, warp, replit, openclaw, trae, kiro-cli, goose) are
-skipped silently for commands.
+Kasetto skips commands, without a warning, for antigravity, warp, replit, openclaw, trae, kiro-cli,
+and goose.
 
-<Callout type="info">
-Continue Dev's `.prompt` files get an `invokable: true` preamble injected automatically,
-and Kasetto best-effort rewrites `$ARGUMENTS` to Continue's `{{{ input }}}` placeholder.
-</Callout>
+For Continue, Kasetto adds `invokable: true` to the frontmatter unless the file sets `invokable`.
+It also replaces `$ARGUMENTS` with `{{{ input }}}`.
 
 ## Stale-File Safety
 
-Kasetto only deletes files it claims to own in the lock file. Pre-existing user-authored
-files in the same directory are preserved even if a command is removed from your config.
+Kasetto deletes only the command files that the lock records. Your own files in the same
+directories stay.

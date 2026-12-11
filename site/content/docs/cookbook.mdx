@@ -3,16 +3,11 @@ title: "Cookbook"
 description: "Copy-paste Kasetto setups for teams, monorepos, multiple agents, and pinned rollouts."
 ---
 
-**When you need this:** You want copy-paste setups for common real workflows (teams, monorepos, multiple agents, pinned rollouts).
+Copy-paste setups for common workflows.
 
-**What you'll learn:**
+## Reproducible Team Setup: Commit the Lock
 
-- Patterns that work well in practice
-- How to pin and roll out changes safely
-
-## Reproducible Team Setup (Commit the Lock)
-
-Treat `kasetto.lock` like `Cargo.lock` or `package-lock.json`: commit it next to `kasetto.yaml` so every teammate gets identical skill versions.
+Commit `kasetto.lock` next to `kasetto.yaml`, so every teammate gets the same versions.
 
 ```bash
 # Maintainer: set up the config, sync, then commit both files.
@@ -40,11 +35,11 @@ git commit -m "chore: bump agent skills"
 kst sync --locked --project
 ```
 
-`--locked` (alias `--frozen`) errors if the config needs something the lock can't satisfy, so a stale lock fails the build instead of silently drifting. See [CI & automation](/docs/ci) and [How Sync Works → The Lockfile Contract](/docs/how-sync-works#the-lockfile-contract).
+With `--locked`, a stale lock fails the build. See [CI and automation](/docs/ci) and [the lockfile contract](/docs/how-sync-works#the-lockfile-contract).
 
 ## Edit Your Config Without Leaving the Shell
 
-`kst add` / `kst remove` rewrite `kasetto.yaml` (comments preserved), then sync (the cargo/uv way). Paste a tag-pinned URL with the `@<ref>` shorthand and you're done:
+`kst add` and `kst remove` edit `kasetto.yaml` and then sync. Comments in the file survive.
 
 ```bash
 # Pin a pack to a specific tag. The `@<ref>` shorthand equals `--ref <ref>`.
@@ -63,7 +58,7 @@ kst add https://github.com/example/repo --dry-run
 kst add https://github.com/example/repo --no-sync
 ```
 
-`kst remove` is the symmetric reverse: same kind-tagged flags, with `*` to drop a whole entry:
+`kst remove` takes the same flags. A lone `*` drops that kind's whole entry:
 
 ```bash
 # Drop the source from every list it appears in, prune installed assets.
@@ -79,37 +74,37 @@ kst remove https://github.com/example/repo --mcp "*"
 kst remove https://github.com/example/repo@v1.2.0
 ```
 
-Both honor `--locked`/`--frozen` (the follow-up sync refuses to fetch), `--json` (structured output for scripts), and `--no-sync` (edit the YAML only). Deep `blob`/`tree` browse URLs work too. Paste the URL you're already looking at and Kasetto decomposes it into `source` + `ref`/`branch` + `sub-dir`.
+Both commands also accept a `blob` or `tree` URL copied from the browser. See [`kst add`](/docs/commands#kst-add) and [`kst remove`](/docs/commands#kst-remove) for every flag.
 
 ## Verify the Lock in CI Without Installing
 
-`kst lock --check` (aliases `--locked`/`--frozen`) re-resolves the config and compares against `kasetto.lock`. It exits non-zero on drift and never writes. Cheaper than a full `sync --locked` when you only need to know "is the committed lock still accurate?":
+`kst lock --check` compares `kasetto.lock` with the config. It exits non-zero on drift and writes nothing, so it is cheaper than `kst sync --locked`:
 
 ```bash
 kst lock --check
 ```
 
-When a single dependency needs to roll forward without re-resolving everything, target it with `-P` / `--upgrade-package` (mirrors `sync --update <name>...`):
+To re-resolve only the source that provides one asset, pass `-P` or `--upgrade-package`:
 
 ```bash
 kst lock --upgrade-package code-reviewer
 ```
 
-Other sources keep their existing lock entries; only the source providing `code-reviewer` is re-resolved.
+Other sources keep their lock entries. See [`kst lock`](/docs/commands#kst-lock).
 
 ## Team Bootstrap from a URL Config
 
-Host a shared `kasetto.yaml` somewhere reachable over HTTPS (public or private), then have each developer run:
+Host a shared `kasetto.yaml` at an HTTPS URL. Each developer then runs:
 
 ```bash
 kst sync --config https://example.com/team/kasetto.yaml
 ```
 
-For private configs hosted on git providers, set the matching token env var (see [Authentication](/docs/authentication)).
+For a private config, set the token for its host. See [Authentication](/docs/authentication#remote-configs).
 
 ## Inheriting from a Team or Org Base
 
-Use `extends` to compose configs. A common pattern: an org-wide base, a team overlay, and a per-project file that narrows or pins specific entries.
+Use `extends:` to layer configs, such as an organization base, a team overlay, and a project file:
 
 ```yaml
 # project/kasetto.yaml
@@ -130,11 +125,11 @@ skills:
     skills: "*"
 ```
 
-Top-level scalars (`scope`, `agent`, `destination`) replace. `skills` and `mcps` merge by `(source, ref-or-branch, sub-dir)` identity. See [Configuration → Extending Another Config](/docs/configuration#extending-another-config) for the full merge-rules table.
+[Extending another config](/docs/configuration#extending-another-config) lists the merge rules.
 
 ## Monorepo: Project Scope per Workspace
 
-Keep one `kasetto.yaml` per workspace folder and make it project-scoped:
+Give each workspace directory its own project-scoped `kasetto.yaml`:
 
 ```yaml
 scope: project
@@ -147,17 +142,15 @@ skills:
       - doc-coauthoring
 ```
 
-Then run sync from each workspace directory:
+Run sync from each workspace directory. Each one gets its own `./kasetto.lock`.
 
 ```bash
 kst sync
 ```
 
-Each workspace gets its own `./kasetto.lock`.
-
 ## Multiple Agents from One Config
 
-Install the same skills (and MCPs) into multiple agents:
+List several agents under `agent:` to install the same skills and MCPs into each:
 
 ```yaml
 agent:
@@ -176,7 +169,7 @@ mcps:
 
 ## MCP Packs: Pinning and Rollouts
 
-Pin an MCP pack source to a git tag or commit SHA:
+Pin an MCP pack to a git tag or commit SHA with `ref:`:
 
 ```yaml
 agent: claude-code
@@ -191,16 +184,15 @@ mcps:
     mcps: "*"
 ```
 
-Roll forward by bumping `ref`, then use `--dry-run` to preview:
+To roll forward, bump `ref`, then preview the change:
 
 ```bash
 kst sync --dry-run
 ```
 
-## Explicit MCP Entries (`mcps.mcps`)
+## Explicit MCP Entries
 
-If a repository contains multiple MCP files or uses a non-standard layout, list entries explicitly.
-Plain strings look up `mcps/<name>.json`; objects let you override the directory:
+If a source has several MCP files or a custom layout, list the entries. A plain name reads `mcps/<name>.json`. An object with `path` reads from another directory:
 
 ```yaml
 mcps:
