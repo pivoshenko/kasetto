@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [site 1.0.1] - 2026-12-11
+
+### Build
+
+- Refresh dependencies
+- Bump pnpm to 12.29.0
+
+### Documentation
+
+- Describe release-cli, _release-tag and deploy-site
+- [changelog] Put scopes in square brackets
+
+### Features
+
+- [site] Add a changelog page built from the cli releases
+- [site] Add a teto easter egg
+
 ## [cli 3.16.1] - 2026-12-11
 
 ### Build
