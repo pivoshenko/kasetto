@@ -241,14 +241,6 @@
   text-wrap: balance;
 }
 
-#nd-page .docs-page-description {
-  margin: 0;
-  font-size: var(--fs-lg);
-  line-height: 1.55;
-  color: var(--fg-muted);
-  text-wrap: pretty;
-}
-
 .docs-page-actions {
   display: flex;
   flex-wrap: wrap;
@@ -643,14 +635,15 @@
 }
 
 /* == Prev / Next == */
-#nd-page article > div[class~="grid-cols-2"] {
+/* One card or two, fumadocs marks the row with @container, and #nd-page is the article itself. The
+   page name is the whole card, so the description fumadocs prints under it stays hidden */
+#nd-page > div[class~="@container"] {
   gap: var(--space-3);
   margin-top: var(--space-12);
   padding-bottom: var(--space-12);
 }
 
-#nd-page article > div[class~="grid-cols-2"] > a {
-  gap: 6px;
+#nd-page > div[class~="@container"] > a {
   padding: var(--space-4) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -660,25 +653,33 @@
     background-color 0.15s ease;
 }
 
-#nd-page article > div[class~="grid-cols-2"] > a:hover {
+#nd-page > div[class~="@container"] > a:hover {
   border-color: var(--border-strong);
   background: var(--bg-elevated);
 }
 
-#nd-page article > div[class~="grid-cols-2"] > a > div {
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  letter-spacing: var(--tracking-normal);
-  text-transform: uppercase;
-  color: var(--fg-muted);
-}
-
-#nd-page article > div[class~="grid-cols-2"] > a > p {
+#nd-page > div[class~="@container"] > a > div {
   font-size: var(--fs-md);
   font-weight: 500;
   color: var(--fg);
+  transition: color 0.15s ease;
 }
 
-#nd-page article > div[class~="grid-cols-2"] > a:hover > p {
+#nd-page > div[class~="@container"] > a:hover > div {
   color: var(--accent);
+}
+
+#nd-page > div[class~="@container"] > a > p {
+  display: none;
+}
+
+/* A lone card keeps its half of the row, on the side it points to, instead of stretching across */
+#nd-page > div[class~="@container"][class~="grid-cols-1"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container (min-width: 32rem) {
+  #nd-page > div[class~="@container"][class~="grid-cols-1"] > a[class~="text-end"] {
+    grid-column: 2;
+  }
 }

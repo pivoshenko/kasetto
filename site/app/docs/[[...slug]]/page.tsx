@@ -1,4 +1,4 @@
-import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import { DocsBody, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/app/components/copy-button";
@@ -30,7 +30,6 @@ export default async function Page(props: { params: Promise<{ slug?: string[] }>
       {faq && <JsonLd data={faq} />}
       <header className="docs-page-header">
         <DocsTitle className="docs-page-title">{page.data.title}</DocsTitle>
-        <DocsDescription className="docs-page-description">{page.data.description}</DocsDescription>
         <div className="docs-page-actions">
           <CopyButton text={markdown} label="Copy page" />
           <a className="action-link" href={`${page.url}.md`}>

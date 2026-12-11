@@ -18,6 +18,8 @@
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* The rubber-band bounce would pull the page colour out past the black nav and footer bars */
+    overscroll-behavior-y: none;
   }
 
   /* html paints the page colour, and body stays clear (fumadocs would paint it) so the grid below can

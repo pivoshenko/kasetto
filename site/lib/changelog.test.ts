@@ -80,6 +80,14 @@ describe("parseChangelog", () => {
       for (const note of release.notes) expect(note.text).not.toMatch(/^\[/);
     }
   });
+
+  it("lists a commit subject once per release, even when git-cliff wrote it twice", () => {
+    const markdown = readFileSync(join(import.meta.dirname, "../../CHANGELOG.md"), "utf8");
+    for (const release of parseChangelog(markdown)) {
+      const keys = release.notes.map((note) => `${note.kind}-${note.scope}-${note.text}`);
+      expect(keys).toEqual([...new Set(keys)]);
+    }
+  });
 });
 
 describe("getReleases", () => {

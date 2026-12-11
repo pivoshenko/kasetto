@@ -2,9 +2,14 @@
    lp- prefix or the landing-only component classes (hero-terminal, t-*, sy-*) */
 
 /* == Page Frame == */
-.lp {
+/* The footer renders on every route, outside .lp, so it shares the page column from here */
+.lp,
+.lp-footer {
   --lp-max: 1200px;
   --lp-gutter: clamp(16px, 4vw, 40px);
+}
+
+.lp {
   --lp-section-pad: clamp(24px, 3vw, 40px);
   /* Less air above a title than below a section, so each title reads as the start of its block */
   --lp-section-pad-top: clamp(32px, 3.5vw, 44px);
@@ -1535,28 +1540,38 @@
 
 /* == Footer == */
 /* A full-bleed band like the nav, so its rule spans the viewport; the padding keeps the content
-   on the page column */
+   on the page column. Brand on the left, link columns on the right, one row of air each side */
 .lp-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-10);
   border-top: 1px solid var(--border);
   background: var(--bar-ground);
   padding-inline: max(var(--lp-gutter), calc((100% - var(--lp-max)) / 2));
-  padding-top: var(--space-14);
-  padding-bottom: var(--space-10);
+  padding-block: var(--space-10);
 }
 
-.lp-footer-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
-  gap: var(--space-10);
+.lp-footer-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
 }
 
 .lp-footer-name {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  font-size: 22px;
+  gap: 10px;
+  margin-bottom: var(--space-1);
+  font-size: var(--fs-lg);
+  line-height: 1;
   color: var(--fg);
   transition: color 0.15s ease;
+}
+
+.lp-footer-name .brand-logo {
+  width: 32px;
 }
 
 .lp-footer-name:hover,
@@ -1574,26 +1589,42 @@
   transform: translateY(0);
 }
 
-.lp-footer-social {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
+.lp-footer-meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg-subtle);
 }
 
-.lp-footer-social a {
+a.lp-footer-meta {
+  transition: color 0.15s ease;
+}
+
+a.lp-footer-meta:hover {
+  color: var(--fg);
+}
+
+.lp-footer-social {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+
+.lp-footer-social a:not(.lp-footer-badge) {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  font-size: 13px;
   color: var(--fg-muted);
   transition:
     color 0.15s ease,
     border-color 0.15s ease;
 }
 
-.lp-footer-social a:hover {
+.lp-footer-social a:not(.lp-footer-badge):hover {
   color: var(--fg);
   border-color: var(--border-strong);
 }
@@ -1601,7 +1632,7 @@
 .lp-footer-badge {
   display: inline-block;
   flex: none;
-  margin-top: var(--space-5);
+  margin-left: var(--space-2);
   opacity: 0.55;
   transition: opacity 0.15s ease;
 }
@@ -1614,8 +1645,14 @@
   display: block;
 }
 
+.lp-footer-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-14);
+}
+
 .lp-footer-title {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
@@ -1626,7 +1663,7 @@
 
 .lp-footer-col ul {
   display: grid;
-  gap: 10px;
+  gap: var(--space-2);
   list-style: none;
 }
 
@@ -1637,27 +1674,6 @@
 }
 
 .lp-footer-col a:hover {
-  color: var(--fg);
-}
-
-/* No rule and no big gap above this line: a divider plus 80px of air read as a second footer */
-.lp-footer-bottom {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4) var(--space-6);
-  margin-top: var(--space-12);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--fg-subtle);
-}
-
-.lp-footer-bottom a {
-  transition: color 0.15s ease;
-}
-
-.lp-footer-bottom a:hover {
   color: var(--fg);
 }
 
@@ -1752,14 +1768,6 @@
   .lp-feature-title {
     white-space: normal;
   }
-
-  .lp-footer-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .lp-footer-brand {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 760px) {
@@ -1830,10 +1838,6 @@
     height: 18px;
   }
 
-  .lp-footer-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .lp-code,
   .hero-terminal-body {
     font-size: 12px;
@@ -1862,16 +1866,8 @@
   display: grid;
   gap: var(--space-4);
   padding-bottom: var(--space-8);
-  border-bottom: 1px solid var(--border);
 }
 
-.cl-lede {
-  font-size: 17px;
-  line-height: 1.65;
-  color: var(--fg-muted);
-}
-
-.cl-lede code,
 .cl-scope {
   font-size: 0.86em;
   color: var(--fg);
@@ -1894,7 +1890,6 @@
   grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
   gap: var(--space-8);
   padding-block: var(--space-10);
-  border-bottom: 1px solid var(--border);
   scroll-margin-top: 72px;
 }
 

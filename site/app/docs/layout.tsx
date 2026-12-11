@@ -1,7 +1,6 @@
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { ReactNode } from "react";
 import { FaGithub } from "react-icons/fa";
-import { GoTag } from "react-icons/go";
 import { BrandLogo } from "@/app/components/brand-mark";
 import { REPO_URL } from "@/lib/site";
 import { source } from "@/lib/source";
@@ -22,14 +21,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         url: "/",
         transparentMode: "none",
       }}
-      links={[
-        {
-          text: "Changelog",
-          url: "/changelog",
-          icon: <GoTag />,
-        },
-        { text: "GitHub", url: REPO_URL, external: true, icon: <FaGithub /> },
-      ]}
+      links={[{ text: "GitHub", url: REPO_URL, external: true, icon: <FaGithub /> }]}
       sidebar={{ collapsible: false }}
       themeSwitch={{ enabled: false }}
     >

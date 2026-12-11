@@ -57,7 +57,11 @@ export function parseChangelog(markdown: string): Release[] {
     if (!item || !release || !kind) continue;
     const scope = item[1] ?? null;
     if (scope && HIDDEN_SCOPES.has(scope)) continue;
-    release.notes.push({ kind, scope, text: item[2] });
+    // A change that landed as two commits under one subject reaches git-cliff twice
+    const text = item[2];
+    if (release.notes.some((n) => n.kind === kind && n.scope === scope && n.text === text))
+      continue;
+    release.notes.push({ kind, scope, text });
   }
   for (const each of releases)
     each.notes.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));

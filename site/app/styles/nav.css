@@ -102,20 +102,6 @@
   background: var(--bg-raise);
 }
 
-.top-nav-arrow {
-  width: 13px;
-  height: 13px;
-  color: var(--fg-subtle);
-  transition:
-    color 0.15s ease,
-    transform 0.15s ease;
-}
-
-.top-nav-link:hover .top-nav-arrow {
-  color: var(--accent);
-  transform: translate(2px, -2px);
-}
-
 /* == GitHub Meta == */
 /* The same hairline the repository block uses between its own parts */
 .top-nav-repo {

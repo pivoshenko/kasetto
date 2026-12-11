@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { GoArrowUpRight } from "react-icons/go";
+import { SiteFooter } from "@/app/components/site-footer";
 import { getReleases } from "@/lib/changelog";
 import { REPO_URL } from "@/lib/site";
 
@@ -26,10 +27,6 @@ export default async function Changelog() {
       <main className="lp-section cl">
         <header className="cl-head">
           <h1 className="lp-h2 display">Changelog</h1>
-          <p className="cl-lede">
-            New features, improvements, and fixes in each release of <code>kst</code>. Run{" "}
-            <code>kst self update</code> to get the latest.
-          </p>
         </header>
 
         <ol className="cl-list">
@@ -78,6 +75,7 @@ export default async function Changelog() {
           })}
         </ol>
       </main>
+      <SiteFooter />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { FaGithub } from "react-icons/fa";
-import { GoArrowUpRight, GoStarFill, GoTag } from "react-icons/go";
+import { GoStarFill, GoTag } from "react-icons/go";
 import { IoMenuOutline } from "react-icons/io5";
 import { getLatestRelease, getStars } from "@/lib/github";
 import { REPO_URL } from "@/lib/site";
@@ -52,7 +52,6 @@ export function TopNav() {
           <li>
             <Link href="/docs" className="top-nav-link">
               Docs
-              <GoArrowUpRight className="top-nav-arrow" aria-hidden />
             </Link>
           </li>
           <li>
