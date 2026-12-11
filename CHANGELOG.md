@@ -2,6 +2,267 @@
 
 All notable changes to this project will be documented in this file.
 
+## [site 1.0.0] - 2026-12-11
+
+### Bug fixes
+
+- **sync**: Run codex against the home a lock entry recorded
+- **sync**: Judge codex loadability from its own marketplace copy
+- **lock**: Keep a plugin marketplace hash when kst lock repins its ref
+- **sync**: Let --locked install pinned local-path sources
+- **site**: Trust vercel client ip header for stats
+- **subagents**: Warn on lost tool arguments and refetch refs kst lock moved
+- **sync**: Keep plugin ownership safe across renames, bad input, and failed edits
+- **site**: Hide the ribbon's see-all link on narrow screens
+- **site**: Tidy the landing on phone widths
+- **site**: Keep the production opengraph image
+- **site**: Allow eval under the csp in development so client bundles load
+- **site**: Close the gap between the docs link and the nav rule
+- **site**: Centre the nav rule, tighten heading word gaps, ground the cassette shadow
+- **site**: Derive the docs-domain redirects from meta.json
+- **site**: Refuse to proxy a failed install script download
+- **audit**: Address review findings
+- **stats**: Count weekly uniques with a week-stamped digest
+- **stats**: Report an unreachable store as 503 instead of 500
+- **http**: Trust the system CA store for TLS-intercepting proxies
+- **site**: Redirect the whole docs host to the canonical apex
+- **site**: Restore og:image and per-page twitter cards on docs pages
+- **site**: Stop the hero terminal from reflowing the page
+- **site**: Use canonical www host in metadata and llms.txt
+- **ci**: Ignore unfixable image-size advisories in pnpm audit
+- **agents**: Point the codex preset at .agents/skills
+- **cli**: Keep the arrow glyph in output, docs, and comments
+- **site**: Add titles to svg assets for accessibility
+- **site**: Derive agents-grid preset count from list length
+- **site**: Align demo status column for longer instruction slugs
+- **site**: Override js-yaml and dompurify to patch transitive vulns
+- **site**: Move pnpm onlyBuiltDependencies to workspace file
+
+### Build
+
+- Add contact email to package.json author
+- Drop unused package.json version fields
+- **site**: Bump fumadocs to 16.19.10
+- **site**: Rename vitest config to mts
+- **site**: Bump site dependencies
+- **site**: Upgrade to next 16, fumadocs 16 and tailwind 4
+- **deps**: Upgrade dependencies and mermaid to v12
+- Standardize just recipes
+- **deps**: Update dependencies
+- **site**: Update dependencies and realign biome schema
+- Update dependencies
+- Update dependencies
+- **site**: Override nanoid to a patched version
+- **deps**: Override sharp to >=0.35.0 for libvips advisory
+- **deps**: Update dependencies
+- **deps**: Update dependencies
+- **deps**: Add next-themes
+- **deps**: Update dependencies
+
+### CI/CD
+
+- Fail the lint gate on formatting and import-order drift
+- **site**: Pin postcss>=8.5.10 to clear GHSA-qx2v-qp2m-jg93
+- **site**: AllowBuilds true for esbuild and sharp
+- **site**: Allowlist build scripts via pnpm-workspace.yaml
+- **site**: Declare packageManager and node engine in site package.json
+- **release**: Auto-generate changelog with git-cliff
+
+### Design
+
+- **site**: Match the og image to the tiled wordmark
+- **site**: Square off the card frame corners
+- **site**: Draw the card frame solid at 4px
+- **site**: Match the og image to the social preview card
+- **cli**: Move sync status labels left of the asset name
+- **site**: Align table and block spacing with the prose rhythm
+- **site**: Drive docs page spacing from the layout gap
+- **site**: Tighten docs leading and page-action spacing
+- **site**: Tighten vertical rhythm across docs prose
+- **site**: Tighten spacing below docs headings
+- **site**: Tighten the gap under the docs page description
+- Add Japanese-first logo pack and wire branding
+
+### Documentation
+
+- Give the cli and the site their own agents and readme files
+- **changelog**: Label each entry with its unit
+- Tighten prose and fix stale lines in docs
+- **plugins**: Qualify codex ownership, upgrades and locked runs
+- **plugins**: Document codex as a plugin target
+- Say commands rather than slash commands
+- **site**: Drop the site-wide meta description
+- **site**: Shorten the meta description
+- Call MCP servers MCPs across the docs and site metadata
+- Capitalize the Kasetto brand name in prose
+- Show kst instead of kasetto in every command example
+- Record the exit-code contract and the output conventions
+- **configuration**: Explain persisting a default remote config
+- Fix heading case, em dashes, and wording in prose
+- Standardize heading case, wording, and punctuation
+- Use plain ASCII punctuation in README, docs, and site copy
+- **secrets**: Drop stale provider count in tagged-form intro
+- **site**: Tighten feature-tab copy
+- **secrets**: Document #json-key for gcp and az
+- **secrets**: Document aws, gcp, az, pass, and keychain sources
+- **secrets**: Flag that rotation requires --update
+- **secrets**: Document the KeePass (kp) secret source
+- **secrets**: Lowercase ${kst_…} grammar and env/crd source tags
+- **secrets**: Document op and vault external secret managers
+- **secrets**: Document ${KST_…} secret injection across README and site
+- Correct inaccuracies found in a full docs audit
+- Document source cache, sparse extraction, parallel fetch
+- Document instructions as a first-class asset kind
+- Showcase instructions in readme demo and hero terminal
+- Use brew tap/trust/install for Homebrew instructions
+- **site**: Mirror sync -v run-length grouping in hero terminal
+- **site**: Align hero terminal with new uv-style sync output
+- Align with cargo + uv CLI-only direction
+- Document the lockfile contract
+- Use namespaced command names in config examples
+- **site**: Rework feature cards, hero, and agent order
+- Refine copy, terminology, and accuracy
+- **site**: Surface slash commands as third asset kind
+- **site**: Move backlinklog badge under footer social icons
+- **site**: Add backlinklog badge to footer
+
+### Features
+
+- **agent**: Add grok support
+- **lock**: Pin every asset kind from source as a sync records it
+- **site**: Add daily and weekly series to stats endpoint
+- **site**: Retheme on the pivoshenko palette with the README wordmark hero
+- **sync**: Add subagents and Claude Code plugins
+- **site**: Rewrite the landing copy in plainer prose
+- **site**: Title the audit section as a security and audit layer
+- **site**: Retitle the audit and lock sections in plainer words
+- **site**: Retitle the secrets pane and drop its tag
+- **site**: Rule the docs link off from the repository block
+- **site**: Set the jump links apart from the agent ribbon
+- **site**: Move the docs link to the right of the nav
+- **site**: Send a content security policy
+- **site**: Keep the hero tagline on one line
+- **site**: Print MCPs on the cassette label
+- **site**: Set the jump links in title case with ampersands
+- **site**: Separate the jump links with vertical rules
+- **site**: Retitle the lock section around reproducibility
+- **site**: Retitle the sources section
+- **site**: Put audit before lock and name the jump links in full
+- **site**: Lay the vault roster out in two columns
+- **site**: Drop the CLI label from the vault roster
+- **site**: Enlarge the vault roster and move secrets under the forge section
+- **site**: Quiet the asset-kinds band to a dark pane with a label stripe
+- **site**: Print the asset kinds on a cassette-label band
+- **site**: Set asset kinds as an open legend row above the forge wall
+- **site**: Present asset kinds as plain cells without paths
+- **site**: Center the section jump links
+- **site**: Bring back the agent ribbon and add section jump links
+- **site**: Match hero buttons and pane heights, label private tokens and installers
+- **site**: Align the install section and pane heights with the feature rows
+- **site**: Pair the config with the sync terminal and group assets with forges
+- **site**: Pair each landing feature with a second visual, drop the bullets
+- **site**: Rework the landing with audit, secrets, and source walls
+- **site**: Rebrand the site around the cassette mark
+- **site**: Add security audit to the feature list
+- **audit**: Add deps.dev health signals for mcp packages
+- **audit**: Audit installed skills and mcp servers
+- **stats**: Count script installs and active installs
+- **agent**: Add MCP for Pi
+- **source**: Detect self-hosted gitea.* and forgejo.* hosts
+- **lock**: Pin inline MCP entries
+- **mcps**: Support inline MCP server definitions
+- **sync**: Add --update-local to re-resolve local-path sources
+- **agent**: Add pi support
+- **cli**: Show only the asset id in list rows
+- **site**: Make the site crawlable and add search-intent content
+- **site**: Serve docs pages as markdown for agents and LLMs
+- Add zcode agent preset
+- **doctor**: Report untracked entries in managed install paths
+- **site**: Add secret-sources cards to the homepage
+- **site**: Add security headers, Analytics and Speed Insights
+- **rules**: Distribute agent rules across all agents
+- **commands**: Guard add --locked + split add/remove into separate demo screens
+- **commands**: Cargo/uv-style flags on add/remove/lock + two-scene demo
+- **commands**: Add cargo/uv-style add, remove, and lock subcommands
+- **site**: Show latest release next to stars and refresh og image
+- **site**: Replace fumadocs callout with kasetto-styled component
+- **config**: Prefer local kasetto.yaml over preferences source
+- **site**: Expand opengraph and twitter metadata
+- **site**: Add light theme with toggle
+- **sync**: Add slash commands as third asset kind
+- **site**: Align OG image with brand title and description
+- **site**: Refine link preview metadata and OG image typography
+- **site**: Add personal blog link to footer socials
+- **site**: Show favicon mark in top nav
+- **cli**: Notify when a new version is released
+- **site**: Show repo name and star count in topnav
+- **site**: Scroll cue, hero rebalance, unify warm accent to rust
+- **site**: Proper multi-column footer, polished navbar, wider hero demo
+- **site**: Typewriter command and per-row spinner in hero demo
+- **site**: Wire docs search, a11y polish, animated kst demo
+- **site**: Polish homepage hero and docs styling
+- **site**: Merge landing and docs into unified next.js site
+- Bootstrap skills-manager MVP with sync engine, standards files, and landing page
+
+### Miscellaneous
+
+- Align gitignore with github/gitignore templates
+- **site**: Format the jump nav mask
+- **assets**: Rename social preview assets to kind-first names
+- Repository housekeeping
+- **site**: Match the biome schema to the pinned CLI version
+- Use apex url for the author blog link
+- **deps**: Update locked dependencies
+- Update dependencies (cargo update, pnpm update)
+- Update dependencies and migrate biome config
+- **site**: Reformat chip strip after fragment removal
+- **site**: Rename package to kasetto 1.0.0 and bump biome
+- **site**: Bump biome schema to 2.4.14
+- **brand**: Recolor logo Japanese subtitle to amber
+- **brand**: Align visual identity with cassette DNA
+- **site**: Disable vercel auto-deploy on push to main
+- **docs**: Remove mkdocs and finish migration to fumadocs
+- Update chore files
+- Remove Go migration leftovers and keep Rust-only docs
+
+### Performance
+
+- **site**: Cache stats reads for an hour
+- **site**: Drop the unused archivo font and its stretch token
+- **site**: Bundle subsetted fonts for the og image
+
+### Refactor
+
+- Move the crate into cli
+- **site**: Drop comments that restate the code
+- **site**: Share one github client, stream nav stats, use next/link
+- **assets**: Name the social preview twins dark and light
+- **site**: Drop the cassette etymology line from the hero
+- **site**: Drop the secret-cards header bar
+- **site**: Drop redundant CLI label from secret cards, move above example
+- Rename rules asset kind to instructions
+- **site**: Align palette and hero terminal mock with CLI
+- **site**: Drop theme toggle, commit to dark-only
+- **site**: Sort imports
+- **site**: Reorder footer socials and use globe icon
+- Rename project from sukiru to kasetto
+- Rename project, binary, and branding from sukiro to sukiru
+- Rename project and CLI to sukiro
+
+### Style
+
+- **site**: Sort imports
+- Apply just format
+- **site**: Widen docs article column to 1120px
+- **site**: Drop explanatory comments from the seo changes
+- Normalize unicode ellipsis to ASCII ... across docs, comments, and CLI help
+- **site**: Polish demo snippet, footer, and docs background
+- **site**: Swap Side B accent from rust to amber
+
+### Testing
+
+- **site**: Add vitest suite
+
 ## [cli 3.16.0] - 2026-12-10
 
 ### Bug fixes
