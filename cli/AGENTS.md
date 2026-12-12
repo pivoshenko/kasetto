@@ -120,8 +120,12 @@ prunes keys by it): a new plugin entry claims no settings file, and a moved hash
 Codex install, the one plugin install a sync runs.
 
 **Sources and caching.** `source/` fetches and extracts a repo tarball for a given ref. `source/hosts.rs`
-classifies hosts and `source/auth.rs` maps them to env-var tokens; there is no login command or stored
-credential by design. Cache population in `fsops/cache.rs` is atomic via a private tmp dir renamed into
+classifies hosts for the URL layout only, and `source/auth.rs` decides credentials from the final fetch URL alone:
+a token goes only to its provider's exact public hosts or a host listed in `KASETTO_GITHUB_HOSTS`,
+`KASETTO_GITLAB_HOSTS` or `KASETTO_GITEA_HOSTS`, never over `http://`, and `UrlRequestAuth::get` follows
+redirects by hand so a token never reaches another origin (reqwest keeps custom headers such as
+`PRIVATE-TOKEN` across hosts). The opt-in lists are env vars, never config keys, because config merges remote
+`extends:`. There is no login command or stored credential by design. Cache population in `fsops/cache.rs` is atomic via a private tmp dir renamed into
 place under `$XDG_CACHE_HOME/kasetto/sources-v2/` (the `-v2` retires entries written before link entries were
 skipped). `remote.rs::extract_tar` writes only regular files and directories, and `fsops/copy.rs::copy_dir`
 skips a symlink that resolves outside the copied directory; `fsops/hash.rs` applies the same rule through

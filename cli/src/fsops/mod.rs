@@ -18,7 +18,7 @@ pub(crate) use config_edit::{
 pub(crate) use copy::copy_dir;
 pub(crate) use dirs::{dirs_home, dirs_kasetto_cache, dirs_kasetto_config, dirs_kasetto_data};
 pub(crate) use hash::{hash_bytes, hash_dir, hash_file, hash_str};
-pub(crate) use http::http_client;
+pub(crate) use http::{http_client, http_client_no_redirect};
 pub(crate) use settings::SettingsFile;
 
 use std::collections::HashMap;

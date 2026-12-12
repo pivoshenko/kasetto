@@ -11,8 +11,6 @@ use crate::source::{
     auth_env_inline_help, auth_for_request_url, http_fetch_auth_hint, rewrite_browse_to_raw_url,
 };
 
-use super::http::http_client;
-
 const MAX_EXTENDS_DEPTH: u8 = 8;
 
 /// Where a config came from. Used to resolve relative `extends` paths and
@@ -94,10 +92,8 @@ fn fetch_config_text(
     if config_ref.starts_with("http://") || config_ref.starts_with("https://") {
         let fetch_url =
             rewrite_browse_to_raw_url(config_ref).unwrap_or_else(|| config_ref.to_string());
-        let auth = auth_for_request_url(&fetch_url);
-        let request = auth.apply(http_client()?.get(&fetch_url));
-        let response = request
-            .send()
+        let response = auth_for_request_url(&fetch_url)
+            .get(&fetch_url)
             .map_err(|e| err(format!("failed to fetch remote config: {config_ref}: {e}")))?;
         let status = response.status().as_u16();
         let text = response.text().map_err(|e| {

@@ -20,20 +20,51 @@ Kasetto reads private repositories with a token from an environment variable. Th
 
 ### Host Detection Rules
 
-Kasetto picks the host type from the URL hostname:
+Kasetto picks the host type from the URL hostname. The type decides the archive URL layout:
 
 - GitLab: `gitlab.com`, any subdomain of `gitlab.com`, or any hostname that starts with `gitlab.`
 - Bitbucket: `bitbucket.org` or `www.bitbucket.org`
 - Codeberg, Gitea, or Forgejo: `codeberg.org`, `gitea.com`, `forgejo.org`, and their `www.` forms. Also any hostname that starts with `gitea.` or `forgejo.`, unless it matches the GitLab rule
 - GitHub: `github.com` and every other hostname
 
-An unknown hostname with an `owner/repo` path is GitHub Enterprise, so `GITHUB_TOKEN` works for it. An unknown hostname with three or more path segments is treated as GitLab-style.
+An unknown hostname with an `owner/repo` path is fetched GitHub Enterprise style. An unknown hostname with three or more path segments is treated as GitLab-style.
 
 <Callout type="warn">
 
 Kasetto does not detect a self-hosted Gitea or Forgejo instance on any other hostname, such as `git.example.com`. Serve it from a hostname that starts with `gitea.` or `forgejo.`.
 
 </Callout>
+
+### Which Hosts Receive a Token
+
+The host type picks a URL layout, never a token. Kasetto sends a token only to a host its provider owns, matched exactly:
+
+| Token                                   | Sent to                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GITHUB_TOKEN`, `GH_TOKEN`              | `github.com`, `api.github.com`, `raw.githubusercontent.com`, `codeload.github.com`, and hosts in `KASETTO_GITHUB_HOSTS` |
+| `GITLAB_TOKEN`, `CI_JOB_TOKEN`          | `gitlab.com`, its subdomains, and hosts in `KASETTO_GITLAB_HOSTS`                           |
+| Bitbucket credentials                   | `bitbucket.org` and `www.bitbucket.org`                                                     |
+| `GITEA_TOKEN`, `CODEBERG_TOKEN`, `FORGEJO_TOKEN` | `codeberg.org`, `gitea.com`, `forgejo.org`, their `www.` forms, and hosts in `KASETTO_GITEA_HOSTS` |
+
+Every other host is fetched without credentials, including a self-hosted `gitlab.*` or `gitea.*` hostname that is not listed. Kasetto never sends a token over plain `http://`: an `http://` URL is fetched anonymously, so use `https://` for a private repository. When a server redirects a request to another host, port, or scheme, the token is not sent to the new location.
+
+### Self-Hosted Instances
+
+To send a token to GitHub Enterprise Server, self-hosted GitLab, or self-hosted Gitea or Forgejo, list the hostname in the matching variable. Each takes one or more hostnames, separated by commas or spaces, matched exactly and case-insensitively. Add the port when the URL has one, such as `ghe.example.com:8443`.
+
+| Variable               | Hosts that receive the token                |
+| ---------------------- | ------------------------------------------- |
+| `KASETTO_GITHUB_HOSTS` | GitHub Enterprise Server hosts              |
+| `KASETTO_GITLAB_HOSTS` | Self-hosted GitLab hosts                    |
+| `KASETTO_GITEA_HOSTS`  | Self-hosted Gitea and Forgejo hosts         |
+
+```bash
+export GITHUB_TOKEN=ghp_...
+export KASETTO_GITHUB_HOSTS=ghe.example.com
+kst sync --config kasetto.yaml
+```
+
+These are environment variables, not `kasetto.yaml` keys, so a remote config or `extends:` cannot add a host that receives your token.
 
 ## Environment Variables
 
@@ -44,7 +75,7 @@ Kasetto does not detect a self-hosted Gitea or Forgejo instance on any other hos
 | `GITHUB_TOKEN` | Personal access token or fine-grained token |
 | `GH_TOKEN`     | Fallback if `GITHUB_TOKEN` is not set       |
 
-These work for `github.com` and GitHub Enterprise Server.
+These work for `github.com`, and for GitHub Enterprise Server hosts listed in `KASETTO_GITHUB_HOSTS`.
 
 ```bash
 export GITHUB_TOKEN=ghp_...
@@ -58,7 +89,7 @@ kst sync --config kasetto.yaml
 | `GITLAB_TOKEN` | Personal or project access token               |
 | `CI_JOB_TOKEN` | Fallback. GitLab CI sets it in every pipeline  |
 
-These work for `gitlab.com` and for self-hosted instances whose hostname starts with `gitlab.`.
+These work for `gitlab.com` and for self-hosted instances listed in `KASETTO_GITLAB_HOSTS`.
 
 ```bash
 export GITLAB_TOKEN=glpat-...
@@ -91,11 +122,11 @@ App password:
 | `CODEBERG_TOKEN` | Fallback if `GITEA_TOKEN` is not set    |
 | `FORGEJO_TOKEN`  | Fallback if neither of the above is set |
 
-Kasetto uses the first one that is set for every Gitea-family host.
+Kasetto uses the first one that is set for Codeberg, `gitea.com`, `forgejo.org`, and hosts listed in `KASETTO_GITEA_HOSTS`.
 
 ## Remote Configs
 
-The same tokens apply when you fetch a config with `--config <url>` or `extends:`. Kasetto picks the token by hostname, with the rules above.
+The same tokens apply when you fetch a config with `--config <url>` or `extends:`. Kasetto picks the token by hostname, with the rules above, so a config on an unlisted host is fetched without credentials.
 
 ```bash
 export GITHUB_TOKEN=ghp_...

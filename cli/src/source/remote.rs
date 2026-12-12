@@ -5,9 +5,11 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::{Result, err};
-use crate::fsops::http_client;
 
-use super::auth::{UrlRequestAuth, auth_env_inline_help, http_fetch_auth_hint};
+use super::auth::{
+    UrlRequestAuth, auth_env_inline_help, auth_for_request_url, has_github_token,
+    http_fetch_auth_hint,
+};
 use super::parse::RepoUrl;
 
 /// Build archive URL for a branch name (uses `refs/heads/` prefix for GitHub).
@@ -17,10 +19,9 @@ pub(super) fn remote_repo_archive_branch(
 ) -> (String, UrlRequestAuth) {
     match parsed {
         RepoUrl::GitHub { host, owner, repo } => {
-            let auth = UrlRequestAuth::for_github_archive();
             // GitHub's web archive endpoint doesn't support token auth for private repositories
             // The API endpoint (api.github.com) does and works for public repos too
-            let url = if host == "github.com" && !auth.headers.is_empty() {
+            let url = if host == "github.com" && has_github_token() {
                 format!(
                     "https://api.{host}/repos/{owner}/{repo}/tarball/{}",
                     encode_github_ref(branch)
@@ -28,7 +29,7 @@ pub(super) fn remote_repo_archive_branch(
             } else {
                 format!("https://{host}/{owner}/{repo}/archive/refs/heads/{branch}.tar.gz")
             };
-            (url, auth)
+            with_auth(url)
         }
         _ => remote_repo_archive_ref(parsed, branch),
     }
@@ -39,8 +40,7 @@ pub(super) fn remote_repo_archive_branch(
 pub(super) fn remote_repo_archive_ref(parsed: &RepoUrl, git_ref: &str) -> (String, UrlRequestAuth) {
     match parsed {
         RepoUrl::GitHub { host, owner, repo } => {
-            let auth = UrlRequestAuth::for_github_archive();
-            let url = if host == "github.com" && !auth.headers.is_empty() {
+            let url = if host == "github.com" && has_github_token() {
                 format!(
                     "https://api.{host}/repos/{owner}/{repo}/tarball/{}",
                     encode_github_ref(git_ref)
@@ -48,24 +48,27 @@ pub(super) fn remote_repo_archive_ref(parsed: &RepoUrl, git_ref: &str) -> (Strin
             } else {
                 format!("https://{host}/{owner}/{repo}/archive/{git_ref}.tar.gz")
             };
-            (url, auth)
+            with_auth(url)
         }
-        RepoUrl::GitLab { host, project_path } => (
-            gitlab_project_archive_url(host, project_path, git_ref),
-            UrlRequestAuth::for_gitlab_archive(),
-        ),
+        RepoUrl::GitLab { host, project_path } => {
+            with_auth(gitlab_project_archive_url(host, project_path, git_ref))
+        }
         RepoUrl::Bitbucket {
             workspace,
             repo_slug,
-        } => (
-            bitbucket_archive_tarball_url(workspace, repo_slug, git_ref),
-            UrlRequestAuth::for_bitbucket_archive(),
-        ),
-        RepoUrl::Gitea { host, owner, repo } => (
-            gitea_archive_tarball_url(host, owner, repo, git_ref),
-            UrlRequestAuth::for_gitea_archive(),
-        ),
+        } => with_auth(bitbucket_archive_tarball_url(workspace, repo_slug, git_ref)),
+        RepoUrl::Gitea { host, owner, repo } => {
+            with_auth(gitea_archive_tarball_url(host, owner, repo, git_ref))
+        }
     }
+}
+
+/// Pair an archive URL with the credentials its own host may receive. The
+/// [`RepoUrl`] variant picks only the URL layout: an unknown host parsed as
+/// GitHub- or GitLab-shaped gets no token unless the user opted it in.
+fn with_auth(url: String) -> (String, UrlRequestAuth) {
+    let auth = auth_for_request_url(&url);
+    (url, auth)
 }
 
 /// GitLab API path encoding: `/` → `%2F`.
@@ -222,10 +225,8 @@ pub(super) fn download_extract(
         fs::remove_dir_all(dst)?;
     }
     fs::create_dir_all(dst)?;
-    let request = http_client()?.get(fetch_url);
-    let request = auth.apply(request);
-    let response = request
-        .send()
+    let response = auth
+        .get(fetch_url)
         .map_err(|e| err(format!("failed to reach {user_source}: {e}")))?;
     let status = response.status();
     let status_u16 = status.as_u16();
