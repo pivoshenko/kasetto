@@ -61,31 +61,31 @@ This project needs [rustup](https://github.com/rust-lang/rustup) and [`cargo-den
 
 This project uses [`just`](https://github.com/casey/just) as its task runner. Run a unit's recipe from the root as `just cli::<recipe>` or `just site::<recipe>`, or as `just <recipe>` inside that folder. Run `just --list` for the full set; these are the ones you need day to day:
 
-| Command | What it does |
-| --- | --- |
-| `just install` | Runs `cli::install` and `site::install` |
-| `just cli::install` | Fetches the crate dependencies |
-| `just site::install` | Installs the site's Node dependencies |
-| `just format` | Runs `cli::format` and `site::format` |
-| `just cli::format` | Applies Clippy fixes and rustfmt in place |
-| `just site::format` | Applies [Biome](https://github.com/biomejs/biome) fixes and formatting in place |
-| `just lint` | Runs `cli::lint` and `site::lint` |
-| `just cli::lint` | Checks rustfmt and Clippy, failing on any warning |
-| `just site::lint` | Checks Biome and `tsc` without writing |
-| `just test` | Runs `cli::test` and `site::test` |
-| `just cli::test` | Runs the Rust test suite |
-| `just site::test` | Runs the site's [Vitest](https://github.com/vitest-dev/vitest) suite |
-| `just audit` | Runs `cli::audit`, `site::audit`, `audit-leaks`, and `audit-workflows` |
-| `just cli::audit` | Checks licences, advisories, and banned crates with cargo-deny |
-| `just site::audit` | Checks the site's Node dependencies for known vulnerabilities |
-| `just audit-leaks` | Scans the git history for leaked secrets with betterleaks |
-| `just audit-workflows` | Audits `.github/workflows` with zizmor |
-| `just check` | Runs `lint`, `audit`, and `test` |
-| `just refresh` | Runs `install`, `update`, `format`, then `check` |
-| `just update` | Runs `cli::update` and `site::update` |
-| `just cli::update` | Refreshes `cli/Cargo.lock` within the `Cargo.toml` requirements |
-| `just site::update` | Upgrades the site's Node dependencies |
-| `just site::run-dev-server` | Serves the site locally in development mode |
+| Command                     | What it does                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| `just install`              | Runs `cli::install` and `site::install`                                         |
+| `just cli::install`         | Fetches the crate dependencies                                                  |
+| `just site::install`        | Installs the site's Node dependencies                                           |
+| `just format`               | Runs `cli::format` and `site::format`                                           |
+| `just cli::format`          | Applies Clippy fixes and rustfmt in place                                       |
+| `just site::format`         | Applies [Biome](https://github.com/biomejs/biome) fixes and formatting in place |
+| `just lint`                 | Runs `cli::lint` and `site::lint`                                               |
+| `just cli::lint`            | Checks rustfmt and Clippy, failing on any warning                               |
+| `just site::lint`           | Checks Biome and `tsc` without writing                                          |
+| `just test`                 | Runs `cli::test` and `site::test`                                               |
+| `just cli::test`            | Runs the Rust test suite                                                        |
+| `just site::test`           | Runs the site's [Vitest](https://github.com/vitest-dev/vitest) suite            |
+| `just audit`                | Runs `cli::audit`, `site::audit`, `audit-leaks`, and `audit-workflows`          |
+| `just cli::audit`           | Checks licences, advisories, and banned crates with cargo-deny                  |
+| `just site::audit`          | Checks the site's Node dependencies for known vulnerabilities                   |
+| `just audit-leaks`          | Scans the git history for leaked secrets with betterleaks                       |
+| `just audit-workflows`      | Audits `.github/workflows` with zizmor                                          |
+| `just check`                | Runs `lint`, `audit`, and `test`                                                |
+| `just refresh`              | Runs `install`, `update`, `format`, then `check`                                |
+| `just update`               | Runs `cli::update` and `site::update`                                           |
+| `just cli::update`          | Refreshes `cli/Cargo.lock` within the `Cargo.toml` requirements                 |
+| `just site::update`         | Upgrades the site's Node dependencies                                           |
+| `just site::run-dev-server` | Serves the site locally in development mode                                     |
 
 cargo and rustup run from `cli/`, where `cli/rust-toolchain.toml` pins the toolchain, and the build lands in `cli/target/`. The Rust suite is hermetic: no test issues a network request, so a failure is a real failure, not a sandbox artifact. To run part of it, from `cli/`:
 
@@ -138,7 +138,7 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 - **type** - one of the prefixes from the table below
 - **scope** - the module, command, or area being changed (e.g. `sync`, `cli`, `site`, `mcps`, `github`, `config`); omit when the change is truly cross-cutting
 - **subject** - imperative mood, lowercase, no trailing period, 72 characters or fewer
-- **body** - optional; use it to explain *why*, not *what*; wrap at 72 characters
+- **body** - optional; use it to explain _why_, not _what_; wrap at 72 characters
 
 **Type prefixes**
 
