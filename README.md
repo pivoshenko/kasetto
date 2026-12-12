@@ -11,7 +11,6 @@
   <a href="https://github.com/pivoshenko/kasetto/actions/workflows/ci.yaml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/pivoshenko/kasetto/ci.yaml?style=flat-square&logo=github&logoColor=white&label=CI&color=0a6847"></a>
   <a href="https://github.com/pivoshenko/kasetto/releases"><img alt="Release" src="https://img.shields.io/github/v/release/pivoshenko/kasetto?style=flat-square&logo=github&logoColor=white&color=4856cd&label=Release"></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-Stable-f74c00?style=flat-square&logo=rust&logoColor=white">
-  <a href="https://github.com/pivoshenko/kasetto/blob/main/LICENSE-MIT"><img alt="License" src="https://img.shields.io/badge/License-MIT%20%7C%20Apache--2.0-0a6847?style=flat-square&logo=opensourceinitiative&logoColor=white"></a>
   <a href="https://stand-with-ukraine.pp.ua"><img alt="Stand with Ukraine" src="https://img.shields.io/badge/Stand_With-Ukraine-ffd700?style=flat-square&labelColor=0057b7"></a>
 </p>
 
@@ -21,7 +20,7 @@
 
 **About the name**
 
-Name comes from the Japanese word **カセット** (*kasetto*) - cassette. Think of Skills, MCPs, commands, subagents, instructions, and plugins as cassettes you plug in, swap out, and share across machines.
+Name comes from the Japanese word **カセット** (_kasetto_) - cassette. Think of Skills, MCPs, commands, subagents, instructions, and plugins as cassettes you plug in, swap out, and share across machines.
 
 <a href="https://twitter.com/yachima_tana/status/1647153787923234816"><img width="24" alt="Kasane Teto, artwork by yachima tana" src="https://static.zerochan.net/Kasane.Teto.1024.4077055.webp"></a> Someone commented under a Reddit post about Kasetto that the name also reminded them of **Kasane Teto** (重音テト), the virtual singer. That turns out to fit the project just as well, so both origins are canon and Teto is the patron saint of Kasetto.
 
@@ -131,20 +130,20 @@ kst doctor                  # version, paths, last sync status
 
 ## Commands
 
-| Command                   | What it does                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------- |
-| `kst init`                | Generate a starter `kasetto.yaml` (local, or `--global`)                            |
-| `kst add <source>`        | Append a source to the config and sync it in                                        |
-| `kst remove <source>`     | Drop entries from the config and prune the now-unconfigured assets (alias `rm`)     |
-| `kst lock`                | Re-resolve every source and pin it into `kasetto.lock` without installing           |
+| Command                   | What it does                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `kst init`                | Generate a starter `kasetto.yaml` (local, or `--global`)                                       |
+| `kst add <source>`        | Append a source to the config and sync it in                                                   |
+| `kst remove <source>`     | Drop entries from the config and prune the now-unconfigured assets (alias `rm`)                |
+| `kst lock`                | Re-resolve every source and pin it into `kasetto.lock` without installing                      |
 | `kst sync`                | Install skills, MCPs, commands, subagents, and instructions, enable plugins, honoring the lock |
-| `kst list`                | Print a table of installed assets from the lock file                                |
-| `kst audit`               | Security verdicts for installed skills (skills.sh) and MCPs (OSV, deps.dev)         |
-| `kst doctor`              | Local diagnostics: version, paths, last sync status, broken skills                  |
-| `kst clean`               | Remove tracked assets of every kind for a scope; clear caches                       |
-| `kst self update`         | Fetch the latest release, verify SHA256, replace the binary in place                |
-| `kst self uninstall`      | Remove installed assets, data, and the binary                                       |
-| `kst completions <shell>` | Emit a shell completion script (`bash`/`zsh`/`fish`/`powershell`)                   |
+| `kst list`                | Print a table of installed assets from the lock file                                           |
+| `kst audit`               | Security verdicts for installed skills (skills.sh) and MCPs (OSV, deps.dev)                    |
+| `kst doctor`              | Local diagnostics: version, paths, last sync status, broken skills                             |
+| `kst clean`               | Remove tracked assets of every kind for a scope; clear caches                                  |
+| `kst self update`         | Fetch the latest release, verify SHA256, replace the binary in place                           |
+| `kst self uninstall`      | Remove installed assets, data, and the binary                                                  |
+| `kst completions <shell>` | Emit a shell completion script (`bash`/`zsh`/`fish`/`powershell`)                              |
 
 Most commands accept `--json`, `--color <auto|always|never>`, `-q`/`--quiet` (repeat for stricter silence), and `--project | --global`. `--plain` is still accepted as a deprecated alias for `--color never`.
 
@@ -162,6 +161,7 @@ When `--config` is omitted, Kasetto looks for config in this order:
 Run `kst init` to scaffold a local config, or `kst init --global` for the global one.
 
 <!-- kasetto-config:start -->
+
 ```yaml
 agent:
   - codex
@@ -220,6 +220,7 @@ plugins:
     plugins:
       - pstack
 ```
+
 <!-- kasetto-config:end -->
 
 Full key reference, merge rules, and `extends:` inheritance live in the [configuration docs](https://kasetto.dev/docs/configuration).
