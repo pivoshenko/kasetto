@@ -33,7 +33,7 @@ A skill is a directory with a `SKILL.md` file. See [writing skills](/docs/writin
 - `<name>/SKILL.md`
 - `skills/<name>/SKILL.md`
 
-When a skill changes, Kasetto replaces its whole directory, symlinks included. It never merges files.
+When a skill changes, Kasetto replaces its whole directory. It never merges files. A symlink inside the skill is copied as the file or directory it points to, as long as the target is inside the skill directory. A symlink that points outside the skill is skipped. Kasetto never extracts symlinks or hard links from a remote source's archive, so a remote skill ships plain files only.
 
 ## MCPs: Discovery and Additive Merge
 

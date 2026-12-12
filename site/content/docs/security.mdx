@@ -22,6 +22,7 @@ Kasetto removes only what the lock records. [How Sync Works](/docs/how-sync-work
 ## What Kasetto Does Not Do
 
 - It does not run skill code
+- It does not extract symlinks, hard links, or device files from a source archive, and it does not copy a symlink whose target is outside the skill directory
 - It does not install or run plugins itself. Claude Code and the Copilot CLI install an enabled plugin at their next session start. For Codex and Grok Build, Kasetto asks the tool's CLI to install it
 - It does not overwrite an MCP server it did not install. It replaces a server it installed only under `--update`
 - It does not write a credentials file. It can read one for [secret injection](/docs/secrets)

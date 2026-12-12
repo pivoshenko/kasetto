@@ -215,6 +215,11 @@ fn install_from_archive(body: &[u8], exe_path: &std::path::Path) -> Result<()> {
 
     for entry in archive.entries()? {
         let mut entry = entry?;
+        // A link entry named `kasetto` would install the link's target, or a
+        // file outside the temp dir, as the new binary
+        if !entry.header().entry_type().is_file() {
+            continue;
+        }
         let path = entry.path()?;
         if path.to_string_lossy().contains("..") {
             let _ = fs::remove_dir_all(&tmp_dir);

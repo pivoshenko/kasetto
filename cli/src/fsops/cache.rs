@@ -8,7 +8,7 @@
 //! would serve stale content. An immutable ref's URL fully determines its bytes,
 //! so a hit is always correct: no TTL, no revalidation, zero network.
 //!
-//! Layout (`$XDG_CACHE_HOME/kasetto/sources/<sha256(key)>/`):
+//! Layout (`$XDG_CACHE_HOME/kasetto/sources-v2/<sha256(key)>/`):
 //! - `tree/`       - the extracted repository root (what `materialize` reads)
 //! - `.complete`   - written last; its presence marks a fully-populated entry
 //!
@@ -35,7 +35,9 @@ fn disabled() -> bool {
 }
 
 fn sources_root() -> Result<PathBuf> {
-    Ok(dirs_kasetto_cache()?.join("sources"))
+    // `-v2`: entries written before extraction skipped link entries may hold
+    // a symlink out of the tree, so they are never read again
+    Ok(dirs_kasetto_cache()?.join("sources-v2"))
 }
 
 fn entry_dir(root: &Path, key: &str) -> PathBuf {

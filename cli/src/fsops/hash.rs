@@ -19,7 +19,8 @@ type HashEntry = (PathBuf, PathBuf);
 
 pub(crate) fn hash_dir(path: &Path) -> Result<String> {
     let mut files = Vec::new();
-    collect_files(path, Path::new(""), &mut files, 0)?;
+    let root = fs::canonicalize(path)?;
+    collect_files(path, Path::new(""), &root, &mut files, 0)?;
     files.sort();
 
     let mut hasher = Sha256::new();
@@ -78,11 +79,18 @@ fn sha256_update_reader<R: Read>(
     Ok(())
 }
 
-/// Walks `dir`, resolving symlinks exactly as `copy_dir` does. Hashing that
+/// Walks `dir`, resolving symlinks exactly as `copy_dir` does, including
+/// skipping a link that resolves outside `dir`. Hashing that
 /// skipped symlinks while copying followed them left the lock's source digest
 /// describing fewer files than every destination actually held, so the
 /// destination could never match and each sync recopied the whole skill.
-fn collect_files(dir: &Path, logical: &Path, out: &mut Vec<HashEntry>, depth: u32) -> Result<()> {
+fn collect_files(
+    dir: &Path,
+    logical: &Path,
+    root: &Path,
+    out: &mut Vec<HashEntry>,
+    depth: u32,
+) -> Result<()> {
     if depth > MAX_HASH_DEPTH {
         return Err(err(format!(
             "hash depth limit ({MAX_HASH_DEPTH}) exceeded, possible symlink cycle at {}",
@@ -95,14 +103,16 @@ fn collect_files(dir: &Path, logical: &Path, out: &mut Vec<HashEntry>, depth: u3
         let path = entry.path();
         let logical_path = logical.join(entry.file_name());
         if file_type.is_symlink() {
-            let resolved = fs::canonicalize(&path)?;
+            let Some(resolved) = super::copy::resolve_link_within(&path, root)? else {
+                continue;
+            };
             if fs::metadata(&resolved)?.is_dir() {
-                collect_files(&resolved, &logical_path, out, depth + 1)?;
+                collect_files(&resolved, &logical_path, root, out, depth + 1)?;
             } else {
                 out.push((logical_path, resolved));
             }
         } else if file_type.is_dir() {
-            collect_files(&path, &logical_path, out, depth + 1)?;
+            collect_files(&path, &logical_path, root, out, depth + 1)?;
         } else if file_type.is_file() {
             out.push((logical_path, path));
         }
@@ -200,6 +210,24 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// `copy_dir` skips a link that leaves the tree, so the digest must skip it
+    /// too, or the destination never matches and every sync recopies.
+    #[cfg(unix)]
+    #[test]
+    fn hash_skips_symlink_that_escapes_the_tree() {
+        let base = temp_dir("kasetto-hash-escape");
+        let root = base.join("skill");
+        fs::create_dir_all(&root).expect("create root");
+        fs::write(base.join("secret"), "secret").expect("write secret");
+        fs::write(root.join("SKILL.md"), "# Demo\n").expect("write");
+        let plain = hash_dir(&root).expect("hash plain");
+        std::os::unix::fs::symlink(base.join("secret"), root.join("leak")).expect("symlink");
+
+        assert_eq!(hash_dir(&root).expect("hash with link"), plain);
+
+        let _ = fs::remove_dir_all(&base);
     }
 
     /// A tree with no symlinks must keep the digest it had before hashing

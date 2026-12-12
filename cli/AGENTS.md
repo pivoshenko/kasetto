@@ -122,7 +122,10 @@ Codex install, the one plugin install a sync runs.
 **Sources and caching.** `source/` fetches and extracts a repo tarball for a given ref. `source/hosts.rs`
 classifies hosts and `source/auth.rs` maps them to env-var tokens; there is no login command or stored
 credential by design. Cache population in `fsops/cache.rs` is atomic via a private tmp dir renamed into
-place under `$XDG_CACHE_HOME/kasetto/sources/`.
+place under `$XDG_CACHE_HOME/kasetto/sources-v2/` (the `-v2` retires entries written before link entries were
+skipped). `remote.rs::extract_tar` writes only regular files and directories, and `fsops/copy.rs::copy_dir`
+skips a symlink that resolves outside the copied directory; `fsops/hash.rs` applies the same rule through
+`resolve_link_within`, so a lock digest always covers exactly the files a copy installs.
 
 **Transforms and secrets.** `instructions/` is the layer with a twist: some agents take a directory of
 files, others an aggregate file (`CLAUDE.md`, `AGENTS.md`) that many instructions share, and aggregate

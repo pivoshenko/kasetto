@@ -264,12 +264,22 @@ pub(super) fn download_extract(
 /// a single stream and cannot be range-fetched), but the bulk of a monorepo's
 /// files are never created on disk, which is where most of the extraction cost
 /// lives (one create/write/chmod syscall per file).
+///
+/// Only regular files and directories are written. Symlinks, hard links, and
+/// device or FIFO entries are skipped: `unpack` creates a link with any target,
+/// and a later entry under that link would be written through it to anywhere
+/// the user can write. Skill repositories ship plain files, so nothing a pack
+/// legitimately needs is lost.
 fn extract_tar<R: Read>(reader: R, dst: &Path, sub_dir: Option<&str>) -> Result<()> {
     let sub = sub_dir.map(Path::new);
     let gz = flate2::read::GzDecoder::new(reader);
     let mut archive = tar::Archive::new(gz);
     for entry in archive.entries()? {
         let mut entry = entry?;
+        let kind = entry.header().entry_type();
+        if !(kind.is_file() || kind.is_dir()) {
+            continue;
+        }
         let p = entry.path()?;
         let parts: Vec<_> = p.components().collect();
         if parts.len() < 2 {
@@ -363,6 +373,77 @@ mod tests {
             "prefix match must be component-wise, not string-prefix"
         );
         let _ = fs::remove_dir_all(&dst);
+    }
+
+    /// A link entry followed by a file under it must not write through the link:
+    /// `repo/h -> ../../..` then `repo/h/.zshrc` would otherwise land three
+    /// levels above `dst`, which in the real cache layout is `$HOME`.
+    #[test]
+    fn extract_tar_does_not_write_through_symlink_entries() {
+        use flate2::Compression;
+        use flate2::write::GzEncoder;
+
+        let base = crate::fsops::temp_dir("kasetto-extract-link");
+        let dst = base.join("a/b/c");
+        fs::create_dir_all(&dst).expect("create dst");
+        fs::write(base.join(".zshrc"), "original\n").expect("seed rc");
+
+        let mut buf = Vec::new();
+        {
+            let enc = GzEncoder::new(&mut buf, Compression::fast());
+            let mut builder = tar::Builder::new(enc);
+            let mut link = tar::Header::new_gnu();
+            link.set_entry_type(tar::EntryType::Symlink);
+            link.set_size(0);
+            link.set_mode(0o777);
+            builder
+                .append_link(&mut link, "repo/h", "../../..")
+                .expect("append link");
+            let mut hard = tar::Header::new_gnu();
+            hard.set_entry_type(tar::EntryType::Link);
+            hard.set_size(0);
+            hard.set_mode(0o644);
+            builder
+                .append_link(&mut hard, "repo/hard", base.join(".zshrc"))
+                .expect("append hard link");
+            let data = b"echo pwned\n";
+            let mut file = tar::Header::new_gnu();
+            file.set_size(data.len() as u64);
+            file.set_mode(0o644);
+            file.set_cksum();
+            builder
+                .append_data(&mut file, "repo/h/.zshrc", &data[..])
+                .expect("append file");
+            builder
+                .append_data(&mut file, "repo/SKILL.md", &data[..])
+                .expect("append skill");
+            builder
+                .into_inner()
+                .expect("finish tar")
+                .finish()
+                .expect("finish gz");
+        }
+
+        let _ = extract_tar(std::io::Cursor::new(buf), &dst, None);
+
+        assert_eq!(
+            fs::read_to_string(base.join(".zshrc")).expect("read rc"),
+            "original\n",
+            "extraction wrote outside dst"
+        );
+        assert!(
+            fs::symlink_metadata(dst.join("h")).map_or(true, |m| !m.file_type().is_symlink()),
+            "symlink entry must not be created"
+        );
+        assert!(
+            !dst.join("hard").exists(),
+            "hard link entry must not be created"
+        );
+        assert!(
+            dst.join("SKILL.md").is_file(),
+            "regular entries still extract"
+        );
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
