@@ -4,5 +4,3 @@ rules:
       policies:
         "actions/*": ref-pin
         "*": hash-pin
-  unpinned-tools:
-    disable: true
