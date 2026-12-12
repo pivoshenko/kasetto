@@ -27,8 +27,6 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
     steps:
-      # main, not the dispatched commit: a release queued behind the other unit's would otherwise
-      # commit on a stale tip and its push to main would be rejected
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
@@ -36,7 +34,6 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      # The action resolves github.token into its own steps, so in a contents: write job it held the push token
       - name: Install git-cliff
         env:
           GIT_CLIFF_VERSION: 2.14.2
@@ -48,8 +45,6 @@ jobs:
           tar -xzf git-cliff.tar.gz "git-cliff-${GIT_CLIFF_VERSION}/git-cliff"
           echo "$PWD/git-cliff-${GIT_CLIFF_VERSION}" >> "$GITHUB_PATH"
 
-      # Each unit reads only its own path and tags, so its version, changelog and notes ignore the other unit.
-      # CLI tags stay unprefixed, because every installed copy reads releases/latest and strips only the v
       - name: Commit and tag the release
         id: release
         env:
@@ -62,7 +57,6 @@ jobs:
               TAG_PATTERN='^v[0-9]'
               stamp() {
                 perl -pi -e 's|^version = ".*"|version = "$ENV{VERSION}"| if 1 .. /^version = /' cli/Cargo.toml
-                # rust-toolchain.toml sits in cli/, so cargo runs there to pick up the pinned toolchain
                 (cd cli && cargo update --workspace)
                 git add cli/Cargo.toml cli/Cargo.lock
               }
@@ -77,9 +71,7 @@ jobs:
               exit 1
               ;;
           esac
-          # CHANGELOG.md is in every unit's path, so a tag on a release commit stays visible to that unit
           cliff() { git-cliff --include-path "${UNIT}/**" --include-path CHANGELOG.md --tag-pattern "$TAG_PATTERN" "$@"; }
-          # A unit with no tag yet starts here instead of at git-cliff's 0.1.0, which the pattern would reject
           export GIT_CLIFF__BUMP__INITIAL_TAG="${TAG_PREFIX}v1.0.0"
 
           if [[ -n "$INPUT_VERSION" ]]; then
@@ -94,7 +86,6 @@ jobs:
           fi
           export VERSION
           TAG="${TAG_PREFIX}v${VERSION}"
-          # With no new commits under the unit, git-cliff returns the current version instead of failing
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
             echo "${TAG} already exists, so ${UNIT} has nothing to release" >&2
             exit 1
@@ -123,8 +114,6 @@ jobs:
           name: notes
           path: notes.md
 
-      # The write token lives only in this git-only step and goes in as a one-off header, so nothing
-      # on disk or in an earlier step, git-cliff included, can read it
       - name: Push the release
         env:
           GH_TOKEN: ${{ github.token }}
