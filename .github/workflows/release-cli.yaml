@@ -1,6 +1,5 @@
 name: Release CLI
 
-# crates.io trusted publishing is registered against this file name, so a rename needs the trusted publisher updated first
 on:
   workflow_dispatch:
     inputs:
@@ -67,7 +66,6 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
 
-      # rust-toolchain.toml sits in cli/, so the target goes to the pinned toolchain only from there
       - name: Install cross target
         env:
           TARGET: ${{ matrix.target }}
@@ -167,9 +165,6 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.tag.outputs.tag }}
 
-      # No toolchain action next to id-token: the runner's rustup installs the toolchain pinned in
-      # cli/rust-toolchain.toml on the first cargo call
-
       - name: Authenticate with Crates.io
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
@@ -259,8 +254,6 @@ jobs:
           git add Formula/kasetto.rb
           git commit -m "kasetto ${VERSION}"
 
-      # The tap token lives only in this git-only step and goes in as a one-off header, never into
-      # the clone's remote URL on disk
       - name: Push Homebrew formula
         working-directory: tap
         env:
@@ -344,8 +337,6 @@ jobs:
           git add kasetto.json
           git commit -m "kasetto ${VERSION}"
 
-      # The bucket token lives only in this git-only step and goes in as a one-off header, never into
-      # the clone's remote URL on disk
       - name: Push Scoop manifest
         working-directory: bucket
         env:
