@@ -16,7 +16,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: release
+    environment: prod
     permissions:
       contents: read
     steps:
