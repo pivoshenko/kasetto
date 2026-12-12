@@ -62,7 +62,7 @@ jobs:
           ref: ${{ needs.tag.outputs.tag }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
@@ -167,13 +167,13 @@ jobs:
           ref: ${{ needs.tag.outputs.tag }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
 
       - name: Authenticate with Crates.io
         id: auth
-        uses: rust-lang/crates-io-auth-action@v1.0.6
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
       - name: Publish to Crates.io
         working-directory: cli
