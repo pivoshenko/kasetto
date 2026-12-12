@@ -45,7 +45,7 @@ The audit reads only public endpoints. It sends skills.sh the `owner/repo/skill`
 
 Kasetto reads git host tokens from environment variables, such as `GITHUB_TOKEN` or `GITLAB_TOKEN`. It picks the token by the URL hostname, for sources and for a remote `--config` URL alike, and sends it only to that provider's own hosts or to a self-hosted host you list in an environment variable. It never sends a token over `http://` or across a redirect to another host. [Authentication](/docs/authentication) lists every variable and host rule.
 
-MCP packs can hold `${kst_...}` placeholders that Kasetto fills at sync time. The value goes only to the agent's settings file, never to `kasetto.lock` or the source cache. [Secret Injection](/docs/secrets) covers the sources and the rules.
+MCP packs can hold `${kst_...}` placeholders that Kasetto fills at sync time. The value goes only to the agent's settings file, never to `kasetto.lock` or the source cache. A pack from a remote source resolves only the references you list under `secrets:` on that source, so it cannot choose which of your secrets to send to a host it controls. [Secret Injection](/docs/secrets) covers the sources and the rules.
 
 ## Practical Recommendations
 

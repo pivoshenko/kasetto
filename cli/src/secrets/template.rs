@@ -82,6 +82,48 @@ where
     Ok(out)
 }
 
+/// The placeholders in `input` that no entry of `allowed` names, each as its
+/// diagnostic label. An `allowed` entry is a placeholder as written, with or
+/// without the `${...}` wrapper (`kst_vercel_token`, `${kst:env:AWS_KEY}`).
+/// Matching is exact on the source and reference, so no entry widens to a
+/// prefix or a whole source; an entry that does not parse matches nothing.
+pub(crate) fn unlisted_refs(input: &str, allowed: &[String]) -> Result<Vec<String>> {
+    let allowed: Vec<(String, String)> = allowed
+        .iter()
+        .filter_map(|entry| parse_allowed(entry))
+        .map(|r| ref_key(&r))
+        .collect();
+    let mut out = Vec::new();
+    substitute(input, |r| {
+        if !allowed.contains(&ref_key(r)) {
+            out.push(r.display());
+        }
+        Ok(None)
+    })?;
+    Ok(out)
+}
+
+fn parse_allowed(entry: &str) -> Option<SecretRef> {
+    let entry = entry.trim();
+    let inner = entry
+        .strip_prefix("${")
+        .and_then(|s| s.strip_suffix('}'))
+        .unwrap_or(entry);
+    parse_ref(inner.strip_prefix("kst")?).ok()
+}
+
+/// What two spellings of one secret share: `op:` and `op://` read the same
+/// item, `kp` and `keepass` are one source, and a chain key resolves
+/// case-insensitively, so each pair compares equal.
+fn ref_key(r: &SecretRef) -> (String, String) {
+    match r.tag.as_deref() {
+        None => (String::new(), r.flat_key.to_ascii_lowercase()),
+        Some("kp" | "keepass") => ("kp".into(), r.payload.clone()),
+        Some("op") => ("op".into(), r.payload.trim_start_matches("//").into()),
+        Some(tag) => (tag.into(), r.payload.clone()),
+    }
+}
+
 /// Parse the inner text after `${kst` (before `}`): `_vercel__token` (chain) or
 /// `:env:NAME` / `:crd:vercel/token` / `:vault:secret/path#field` /
 /// `:op://vault/item/field` (tagged).
@@ -207,6 +249,35 @@ mod tests {
         let r = parse_ref(":op://Private/GitHub/token").unwrap();
         assert_eq!(r.tag.as_deref(), Some("op"));
         assert_eq!(r.payload, "//Private/GitHub/token");
+    }
+
+    #[test]
+    fn unlisted_refs_reports_only_what_the_list_does_not_name() {
+        let allowed = vec![
+            "kst_vercel_token".to_string(),
+            "${kst:env:GITHUB_PAT}".to_string(),
+            "kst:op:Private/GitHub/token".to_string(),
+            "kst:keepass:Work/PAT".to_string(),
+        ];
+        let input = "${kst_VERCEL_TOKEN} ${kst:env:GITHUB_PAT} ${kst:op://Private/GitHub/token} \
+                     ${kst:kp:Work/PAT} ${kst:env:AWS_SECRET_ACCESS_KEY} ${kst:env:github_pat}";
+        assert_eq!(
+            unlisted_refs(input, &allowed).unwrap(),
+            vec!["${kst:env:AWS_SECRET_ACCESS_KEY}", "${kst:env:github_pat}"]
+        );
+    }
+
+    #[test]
+    fn unlisted_refs_never_widens_to_a_source_or_prefix() {
+        let allowed = vec![
+            "kst:env".to_string(),
+            "kst_vercel".to_string(),
+            "env:X".to_string(),
+        ];
+        assert_eq!(
+            unlisted_refs("${kst:env:X} ${kst_vercel_token}", &allowed).unwrap(),
+            vec!["${kst:env:X}", "${kst_vercel_token}"]
+        );
     }
 
     #[test]

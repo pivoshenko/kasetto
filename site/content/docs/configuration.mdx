@@ -138,10 +138,11 @@ Each entry in the `skills` list is a skill name or an object:
 | `branch` | no       | Branch of a remote source. Defaults to `main`, then falls back to `master` |
 | `ref`    | no       | Tag, commit SHA, or other ref. Takes priority over `branch`           |
 | `mcps`   | **yes**  | `"*"` for all, or a list of names or `{ name, path }` objects         |
+| `secrets` | no      | Secret placeholders a remote pack from this source may resolve, such as `kst_vercel_token`. A remote pack's server that references any other secret is skipped. Local-path sources ignore it. See [Secret Injection](/docs/secrets#packs-from-remote-sources) |
 
 With `mcps: "*"`, Kasetto finds every pack file in the source. [How sync works](/docs/how-sync-works#mcps-discovery-and-additive-merge) lists where it looks and how it merges servers into each agent's settings.
 
-A pack can reference a secret with a `${kst_<name>}` placeholder instead of committing it. See [Secret Injection](/docs/secrets).
+A pack can reference a secret with a `${kst_<name>}` placeholder instead of committing it. A pack from a remote source resolves only the placeholders its entry lists under `secrets:`. See [Secret Injection](/docs/secrets).
 
 ### MCP Entry Fields
 

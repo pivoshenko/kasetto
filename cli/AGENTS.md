@@ -136,7 +136,10 @@ files, others an aggregate file (`CLAUDE.md`, `AGENTS.md`) that many instruction
 targets are written as managed `<!-- kasetto:instruction:ID ... -->` blocks so user hand-edits outside
 the block survive a sync. `secrets/` resolves `${kst_...}` and tagged `${kst:<source>:<ref>}` placeholders
 at sync time from env vars, a `credentials.yaml`, or an external secret manager, by shelling out to the
-user's existing CLI session.
+user's existing CLI session. A pack from a remote source resolves only the references its `mcps[]` entry
+lists under `secrets:` (`secrets::unlisted_refs`, exact match); `commands/sync/mcps.rs::pending_from_file`
+drops any other server before classification, so a refused reference never reaches a provider CLI, the
+lock, or a settings file. Local-path and inline packs resolve as written.
 
 **Security audit.** `audit/` backs both `kst audit` and the post-install gate in `commands/sync/gate.rs`
 (off unless `--audit [level]` or `audit.fail-on`; `--no-audit` wins). `audit::AuditThreshold` is the one

@@ -256,6 +256,27 @@ mod tests {
     }
 
     #[test]
+    fn mcp_source_secrets_parse_and_inline_secrets_are_rejected() {
+        let cfg: Config = serde_yaml::from_str(
+            "mcps: [{source: https://github.com/o/r, mcps: '*', secrets: [kst_a, '${kst:env:B}']}]",
+        )
+        .unwrap();
+        assert_eq!(
+            cfg.mcps[0].as_source().map(|s| s.secrets.clone()),
+            Some(vec!["kst_a".to_string(), "${kst:env:B}".to_string()])
+        );
+        let error = serde_yaml::from_str::<Config>(
+            "mcps: [{name: x, servers: {s: {url: 'https://a'}}, secrets: [kst_a]}]",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("`secrets` applies to a source entry"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn source_mcps_ignore_a_stray_name() {
         let cfg: Config =
             serde_yaml::from_str("mcps: [{source: ./p, mcps: '*', name: x}]").unwrap();
@@ -533,6 +554,7 @@ struct RawMcpSpec {
     mcps: Option<McpsField>,
     name: Option<String>,
     servers: Option<serde_json::Map<String, serde_json::Value>>,
+    secrets: Option<Vec<String>>,
 }
 
 impl TryFrom<RawMcpSpec> for McpSpec {
@@ -545,7 +567,11 @@ impl TryFrom<RawMcpSpec> for McpSpec {
                 branch: raw.branch,
                 git_ref: raw.git_ref,
                 mcps,
+                secrets: raw.secrets.unwrap_or_default(),
             })),
+            (None, None, Some(_), Some(_)) if raw.secrets.is_some() => Err(
+                "`secrets` applies to a source entry; an inline entry resolves its own placeholders",
+            ),
             (None, None, Some(name), Some(servers))
                 if !name.is_empty() && raw.branch.is_none() && raw.git_ref.is_none() =>
             {
@@ -573,6 +599,11 @@ pub(crate) struct McpSourceSpec {
     pub git_ref: Option<String>,
     /// Mirrors `skills[].skills`: `"*"` to discover all, or a list of names / `{ name, path }`.
     pub mcps: McpsField,
+    /// Secret placeholders a remote pack from this source may resolve, as
+    /// written in the pack (`kst_vercel_token`, `${kst:env:VERCEL_TOKEN}`). A
+    /// remote pack's server that references anything else is skipped, so a
+    /// third-party pack cannot choose which secret to send where.
+    pub secrets: Vec<String>,
 }
 
 impl McpSourceSpec {

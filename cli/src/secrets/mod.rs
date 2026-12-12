@@ -23,8 +23,8 @@ use source::{
     AwsSecretsSource, AzureKeyVaultSource, CredentialsFileSource, EnvSource, GcpSecretsSource,
     KeePassSource, KeychainSource, OnePasswordSource, PassSource, SecretSource, VaultSource,
 };
-pub(crate) use template::has_placeholder;
 use template::{SecretRef, substitute};
+pub(crate) use template::{has_placeholder, unlisted_refs};
 
 /// A resolved secret value. `Debug` is redacted so a value never leaks into a
 /// log line, panic message, or `--json` report.
