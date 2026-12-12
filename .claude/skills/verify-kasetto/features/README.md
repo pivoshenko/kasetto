@@ -45,4 +45,4 @@ Not mapped: `kst init`, `kst audit` (network: skills.sh, OSV, deps.dev), `kst co
 - [Lock](./lock.md) - `kst lock`, `lock --check` drift detection, `sync --locked`
 - [Inspect](./inspect.md) - `kst list` and `kst doctor` as read-only views of what is installed
 - [Clean](./clean.md) - remove every tracked asset for a scope, plugins included, and reset the lock
-- [Plugins](./plugins.md) - enable Claude Code marketplace plugins through `.claude/settings.json`, and the missing-`codex` warning path
+- [Plugins](./plugins.md) - enable Claude Code marketplace plugins through `.claude/settings.json`, doctor's drift warning, and the missing-`codex` and Grok paths

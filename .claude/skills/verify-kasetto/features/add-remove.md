@@ -16,8 +16,9 @@
 
 - `kst add <path-or-url> --skill <name>` (also `--command`, `--mcp`, `--instruction`, `--agent`, `--plugin`, each repeatable, `"*"` for all)
 - `kst add <path> --sub-dir <dir>` works against a local path (`add @sandbox --sub-dir extra --skill extra-verify`)
-- `kst add <url>@<ref>`, `--ref`, `--branch` pin a remote fetch. Not drivable offline: report as not verified
+- `kst add <url>@<ref>`, `--ref`, `--branch` pin a remote fetch. The fetch is not drivable offline: report it as not verified. With a local path the pin is still written to the config (`add @sandbox/extra --skill extra-verify --ref v1 --no-sync` adds `ref: v1`), a following `sync` installs from the local path regardless, and `remove @sandbox/extra --ref v1` picks that entry while `--ref v2` exits `1` with `not found in any list`
 - `kst remove <path-or-url>` or `kst rm <path-or-url>`, with the same kind flags to drop single names, plus `--no-sync`, `--dry-run`, `--json`, and `--ref` / `--branch` / `--sub-dir` to pick one of several entries for the same source
+- Not driven by this map, report as not verified: `add --json`, `add --no-verify`, `--config`, `--project` / `--global`, `--locked` on `remove` (see `lock.md`), `-q`, `--color`
 
 ## Driving It With kst-verify
 
@@ -42,6 +43,7 @@ Preconditions:
 - The duplicate check runs before the dry-run return, so `add --dry-run` of a source already listed exits `1` too, even with a bogus `--skill`
 - Adding a source that is already listed exits `1` with ``is already in `skills:`; edit it directly or `kst remove` it first``. Run steps in order: re-running an add needs the remove in between
 - `@sandbox` is expanded before kst sees it, so the config and the evidence `.out` files hold the absolute sandbox path. Only the screen copy shows `<sandbox>`
-- `remove` matches the source string exactly. `remove @sandbox/extra/` (trailing slash) exits `1` with ``error: `<path>/` not found in any list``
+- `remove` matches the source string exactly. `remove @sandbox/extra/` (trailing slash) exits `1` with stderr starting ``error: `<path>/` not found in any list``
+- `remove --skill <name>` cannot drop one name from a wildcard entry. Every baseline `@sandbox/pack` entry is `"*"`, so `remove @sandbox/pack --skill hello-verify --no-sync` exits `1` with ``uses a wildcard in `skills:`; remove the whole entry with `--skill "*"` ``. Drop single names only from an entry that lists them
 - The `--no-sync` tip must carry no ANSI bytes in a pipe or under `NO_COLOR` (fixed in #88). Escape bytes in `NNN-add-nosync.out` are a regression
 - After `add --no-sync`, the lock is stale: `lock --check` fails until `kst lock` or `kst sync` (see `lock.md`)

@@ -17,9 +17,9 @@
 - `kst lock`, `kst lock --check`, `kst lock --upgrade-package <name>...` (`-P`)
 - `kst lock --check --json`: `{"check": "ok", ...}`, or `{"check": "drift", "changes": [{"status": "added", "id": ...}]}` with exit `1`
 - `kst sync --locked` / `kst sync --frozen`
-- `kst add ... --locked` is refused without `--no-sync`: exit `1`, ``error: `--locked` on `add` requires `--no-sync` ``. With `--no-sync` there is no follow-up sync, so the flag does nothing
+- `kst add ... --locked` is refused without `--no-sync`: exit `1`, stderr starting ``error: `--locked` on `add` requires `--no-sync` ``. With `--no-sync` there is no follow-up sync, so the flag does nothing
 - `kst remove ... --locked` runs a lock-honoring follow-up sync. Not driven by this map: report it as not verified
-- Not driven by this map: `lock --locked` and `lock --frozen` (aliases of `--check`), `-q`
+- Not driven by this map: `lock --locked` and `lock --frozen` (aliases of `--check`), `lock -P`, `lock --json` without `--check`, `lock --config`, `lock --project` / `--global`, `-q`, `--color`
 
 ## Driving It With kst-verify
 
@@ -46,4 +46,5 @@ Preconditions:
 - `kst lock -P <name>` only matches names already in the lock
 - `run` returns kst's exit code, so a caller shell with `set -e` stops at the expected exit-`1` steps
 - `lock --check` writes nothing even on failure. Prove that with the snapshot diff, not by trusting `--check`
-- `--locked` with `--update-local` or `--update` is rejected up front: exit `1`, ``error: `--locked`/`--frozen` and `--update-local` are contradictory`` (or `and --update`)
+- `--locked` with `--update-local` or `--update` is rejected up front: exit `1`, stderr starting ``error: `--locked`/`--frozen` and `--update-local` are contradictory`` (or `and --update`)
+- The quoted error strings in this file are prefixes: kst appends a hint on the same line. Assert with a substring match, not equality
