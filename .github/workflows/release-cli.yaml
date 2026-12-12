@@ -156,6 +156,7 @@ jobs:
   publish-crates:
     needs: [tag, release]
     runs-on: ubuntu-26.04-arm
+    environment: release
     permissions:
       contents: read
       id-token: write
@@ -166,10 +167,8 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.tag.outputs.tag }}
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
+      # No toolchain action next to id-token: the runner's rustup installs the toolchain pinned in
+      # cli/rust-toolchain.toml on the first cargo call
 
       - name: Authenticate with Crates.io
         id: auth
@@ -184,6 +183,7 @@ jobs:
   update-homebrew:
     needs: [tag, release]
     runs-on: ubuntu-26.04-arm
+    environment: release
     permissions:
       contents: read
     steps:
@@ -201,7 +201,6 @@ jobs:
 
       - name: Update Homebrew formula
         env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAG: ${{ needs.tag.outputs.tag }}
         run: |
           VERSION="$TAG"
@@ -251,7 +250,7 @@ jobs:
           end
           FORMULA
 
-          git clone "https://x-access-token:${TAP_TOKEN}@github.com/pivoshenko/homebrew-tap.git" tap
+          git clone https://github.com/pivoshenko/homebrew-tap.git tap
           mkdir -p tap/Formula
           cp formula.rb tap/Formula/kasetto.rb
           cd tap
@@ -259,11 +258,22 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/kasetto.rb
           git commit -m "kasetto ${VERSION}"
-          git push
+
+      # The tap token lives only in this git-only step and goes in as a one-off header, never into
+      # the clone's remote URL on disk
+      - name: Push Homebrew formula
+        working-directory: tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 -w0)
+          echo "::add-mask::${AUTH}"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic ${AUTH}" push
 
   update-scoop:
     needs: [tag, release]
     runs-on: ubuntu-26.04-arm
+    environment: release
     permissions:
       contents: read
     steps:
@@ -281,7 +291,6 @@ jobs:
 
       - name: Update Scoop manifest
         env:
-          SCOOP_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
           TAG: ${{ needs.tag.outputs.tag }}
         run: |
           VERSION="$TAG"
@@ -327,11 +336,21 @@ jobs:
           }
           MANIFEST
 
-          git clone "https://x-access-token:${SCOOP_TOKEN}@github.com/pivoshenko/scoop-bucket.git" bucket
+          git clone https://github.com/pivoshenko/scoop-bucket.git bucket
           cp kasetto.json bucket/kasetto.json
           cd bucket
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add kasetto.json
           git commit -m "kasetto ${VERSION}"
-          git push
+
+      # The bucket token lives only in this git-only step and goes in as a one-off header, never into
+      # the clone's remote URL on disk
+      - name: Push Scoop manifest
+        working-directory: bucket
+        env:
+          SCOOP_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$SCOOP_TOKEN" | base64 -w0)
+          echo "::add-mask::${AUTH}"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic ${AUTH}" push
