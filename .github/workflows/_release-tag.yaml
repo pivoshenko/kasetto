@@ -36,14 +36,17 @@ jobs:
           ref: main
           fetch-depth: 0
 
+      # The action resolves github.token into its own steps, so in a contents: write job it held the push token
       - name: Install git-cliff
-        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4
-        with:
-          version: v2.14.2
-          args: --version
-
-      - name: Add git-cliff to PATH
-        run: echo "$RUNNER_TEMP/git-cliff/bin" >> "$GITHUB_PATH"
+        env:
+          GIT_CLIFF_VERSION: 2.14.2
+          GIT_CLIFF_SHA256: 69e208f6e4baef3a0f9b759d5f44223aa9336b86c691072a3d0c98d35a816e69
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLo git-cliff.tar.gz "https://github.com/orhun/git-cliff/releases/download/v${GIT_CLIFF_VERSION}/git-cliff-${GIT_CLIFF_VERSION}-aarch64-unknown-linux-gnu.tar.gz"
+          echo "${GIT_CLIFF_SHA256}  git-cliff.tar.gz" | sha256sum --check
+          tar -xzf git-cliff.tar.gz "git-cliff-${GIT_CLIFF_VERSION}/git-cliff"
+          echo "$PWD/git-cliff-${GIT_CLIFF_VERSION}" >> "$GITHUB_PATH"
 
       # Each unit reads only its own path and tags, so its version, changelog and notes ignore the other unit.
       # CLI tags stay unprefixed, because every installed copy reads releases/latest and strips only the v
