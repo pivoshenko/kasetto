@@ -29,13 +29,13 @@ Preconditions:
 - **List all.** Run `$H run <run> list -- list`. Exit `0`, sections `SKILLS 1 installed`, `MCP SERVERS 1 installed`, `COMMANDS 1 installed`, `INSTRUCTIONS 1 installed`, `AGENTS 1 installed`, naming `hello-verify`, `echo`, `git:tidy`, `house-rules`, `reviewer`
 - **List one kind as JSON.** Run `$H run <run> list-json -- list --json --type skills`. Exit `0`, the `skills` array holds one entry for `hello-verify` and every other kind's array is empty
 - **Doctor.** Run `$H run <run> doctor -- doctor`. Exit `0`, the header line ends in `healthy`, `Scope        project`, `Lock file` under `<sandbox>/project`. The JSON form below is the reliable check that no check failed
-- **Doctor JSON.** Run `$H run <run> doctor-json -- doctor --json`. Exit `0`, `"scope": "project"`, `"lock_file"` ending in `project/kasetto.lock`, `"failures": []` and `"missing_skills": []`
+- **Doctor JSON.** Run `$H run <run> doctor-json -- doctor --json`. Exit `0`, `"scope": "project"`, `"lock_file"` ending in `project/kasetto.lock`, `"failures": []`, `"missing_skills": []`, and every `command_dirs[].writable` and `agent_dirs[].writable` is `true`. The directory checks are not part of `failures`, so assert them separately
 - **List one kind.** Run `$H run <run> list-mcps -- list --type mcps`. Exit `0`, names `echo`, prints no `SKILLS` section
 - **Read-only.** Run `$H snapshot <run> post-inspect` and `$H diff <run> pre-inspect post-inspect`. Diff `identical`
 - **Unhealthy.** Delete `<sandbox>/project/.claude/skills/hello-verify`, then `$H run <run> doctor-missing -- doctor --json`. Exit `1`, `"missing_skills": ["hello-verify"]`
 
 ## Gotchas
 
-- When `kasetto.yaml` fails to parse, `doctor` exits `1` with `error: failed to parse config` (since #88). An exit `0` with `"scope": "global"` on a broken project config is a regression. `list` does not read the config, so it still exits `0` there
+- When `kasetto.yaml` fails to parse, a plain `doctor` exits `1` with `error: failed to parse config` (since #88). An exit `0` with `"scope": "global"` on a broken project config is a regression. An explicit `--project` or `--global` skips reading the config for the scope, so `doctor --project` on the same broken config exits `0` with `"scope": "project"`. `list` does not read the config, so it still exits `0` there
 - `list` run from the project directory merges both scopes (`"merged_scopes": true`). A global install shows up in a project listing
-- `doctor` reports `Updates      not yet checked` because the harness disables the update check. That is expected, not a failure
+- `doctor` reports `Updates      not yet checked` (`"update_check": {"status": "unknown", ...}`) because it only reads the update cache, never the network, and the sandbox home has none. The harness's `KASETTO_NO_UPDATE_CHECK=1` keeps it that way. That is expected, not a failure

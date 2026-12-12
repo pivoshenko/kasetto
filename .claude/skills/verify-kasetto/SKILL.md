@@ -84,7 +84,9 @@ $H run r1 global-sync --cwd home -- sync --global
 
 `run` prints the command, stdout, stderr and the exit code, with the sandbox path shown as `<sandbox>`, and returns kst's exit code. Assert on that exit code and on the files the command wrote, never on the human report alone.
 
-To inspect written files, read them directly under the sandbox path printed by `launch` (e.g. `cat <sandbox>/project/.mcp.json`). To change the fixture source between steps (simulating an upstream edit), edit files under `<sandbox>/pack/` with ordinary shell commands. That is the user's source repository, not kasetto state.
+Write each kst argument after `--` literally. In zsh an unquoted variable is not word-split, so a loop that passes `$args` holding `lock --check` hands kst one argument and it exits `2` with a usage error. An unexpected exit `2` is the caller's quoting, not kst: run such loops under `bash`.
+
+To inspect written files, read them directly under the sandbox path printed by `launch` (e.g. `cat <sandbox>/project/.mcp.json`). Take that path from the `READY` line, never rebuild it from `$TMPDIR`: on macOS `$TMPDIR` ends in `/` and sits under the `/var` symlink, so `$TMPDIR/kst-verify/<run>` gives a `//` path that is not the `/private/var/...` path `@sandbox` expands to. A source path hand-written that way into a config never matches an `@sandbox` source, and `remove` fails with `not found`. To change the fixture source between steps (simulating an upstream edit), edit files under `<sandbox>/pack/` with ordinary shell commands. That is the user's source repository, not kasetto state.
 
 Agents other than `claude-code` can be driven by editing `agent:` in `<sandbox>/project/kasetto.yaml`. It is a block list, so add a `  - <agent>` line under `  - claude-code`: a substitution aimed at the flow form `agent: [claude-code]` matches nothing and fails silently. Their install paths are in `cli/src/model/agent.rs`. The `codex` and `grok` plugin legs shell out to those tools' CLIs, which are deliberately not on the sandbox `PATH`.
 
