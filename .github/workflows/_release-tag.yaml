@@ -30,14 +30,16 @@ jobs:
       # main, not the dispatched commit: a release queued behind the other unit's would otherwise
       # commit on a stale tip and its push to main would be rejected
       - name: Checkout repository
-        uses: actions/checkout@v7 # zizmor: ignore[artipacked]
+        uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: main
           fetch-depth: 0
 
       - name: Install git-cliff
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4
         with:
+          version: v2.14.2
           args: --version
 
       - name: Add git-cliff to PATH
@@ -107,7 +109,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git commit -m "release(${UNIT}): v${VERSION}"
           git tag "$TAG"
-          git push origin main "refs/tags/${TAG}"
 
           cliff --latest --strip header --output notes.md
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
@@ -118,3 +119,14 @@ jobs:
         with:
           name: notes
           path: notes.md
+
+      # The write token lives only in this git-only step and goes in as a one-off header, so nothing
+      # on disk or in an earlier step, git-cliff included, can read it
+      - name: Push the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::${AUTH}"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic ${AUTH}" push origin main "refs/tags/${TAG}"
