@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [cli 3.17.0] - 2026-12-13
+
+### Build
+
+- [cli] Fail install when Cargo.lock is stale
+
+### Features
+
+- [update] Check for updates at dl.kasetto.dev with a platform user agent
+
 ## [site 1.2.0] - 2026-12-13
 
 ### Bug fixes
