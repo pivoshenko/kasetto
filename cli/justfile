@@ -9,7 +9,7 @@ format:
     cargo fmt --all
 
 install:
-    cargo fetch
+    cargo fetch --locked
 
 lint:
     cargo fmt --all --check
