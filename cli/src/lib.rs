@@ -190,6 +190,7 @@ mod commands;
 mod error;
 mod frontmatter;
 mod fsops;
+mod install_method;
 mod instructions;
 mod lock;
 mod mcps;

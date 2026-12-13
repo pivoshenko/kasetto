@@ -4,8 +4,9 @@
 //! and writes it to a cache file. On the next run, if the cache says a newer
 //! version exists, print a single yellow line at the end of the command.
 //!
-//! The check goes to `kasetto.dev/latest` rather than the GitHub API, so the
-//! once-per-24h request doubles as the project's only active-install signal.
+//! The check fetches `latest.json` from the `dl.kasetto.dev` R2 bucket rather than
+//! the GitHub API, so Cloudflare's zone analytics for that host, keyed on the
+//! User-Agent the shared HTTP client sends, count active installs.
 //! `self_update` still resolves release assets straight from GitHub. Set
 //! `KASETTO_NO_UPDATE_CHECK` to opt out: no request is made, and an existing
 //! cache is ignored rather than resurfacing as a notice.
@@ -22,10 +23,11 @@ use crate::colors::{ACCENT, ATTENTION, RESET, SECONDARY};
 use crate::commands::self_update::is_newer;
 use crate::error::{Result, err};
 use crate::fsops::{dirs_kasetto_cache, http_client};
+use crate::install_method::{self, InstallMethod};
 use crate::profile::list_color_enabled;
 
 const CACHE_FILE: &str = "update-check.json";
-const LATEST_URL: &str = "https://kasetto.dev/latest";
+const LATEST_URL: &str = "https://dl.kasetto.dev/latest.json";
 /// Refresh cache at most once per 24h (matches npm/brew defaults).
 const TTL_SECS: u64 = 24 * 60 * 60;
 
@@ -34,7 +36,7 @@ struct LatestVersion {
     tag_name: String,
 }
 
-/// Fetch the latest released version from `kasetto.dev`.
+/// Fetch the latest released version from `dl.kasetto.dev`.
 ///
 /// Deliberately separate from [`crate::commands::self_update::fetch_latest_release`]:
 /// that one needs GitHub's asset list to download a binary, this one needs only
@@ -206,40 +208,12 @@ fn render_notice(current: &str, latest: &str, color: bool) -> String {
     }
 }
 
-/// Best-guess install method based on the path of the running executable.
-#[derive(Debug, PartialEq, Eq)]
-enum InstallMethod {
-    Homebrew,
-    Cargo,
-    Installer,
-}
-
-fn detect_install_method() -> InstallMethod {
-    let exe = std::env::current_exe().ok();
-    let lossy = exe.as_ref().map(|p| p.to_string_lossy());
-    let path = lossy.as_deref().unwrap_or("");
-    classify_install_path(path)
-}
-
-fn classify_install_path(path: &str) -> InstallMethod {
-    if path.contains("/Cellar/")
-        || path.contains("/opt/homebrew/")
-        || path.contains("/Homebrew/")
-        || path.contains("/linuxbrew/")
-    {
-        InstallMethod::Homebrew
-    } else if path.contains("/.cargo/bin") || path.contains("/cargo/bin") {
-        InstallMethod::Cargo
-    } else {
-        InstallMethod::Installer
-    }
-}
-
 fn upgrade_command() -> &'static str {
-    match detect_install_method() {
-        InstallMethod::Homebrew => "brew upgrade kasetto",
-        InstallMethod::Cargo => "cargo install kasetto",
-        InstallMethod::Installer => "kst self update",
+    match install_method::detect() {
+        Some(InstallMethod::Homebrew) => "brew upgrade kasetto",
+        Some(InstallMethod::Scoop) => "scoop update kasetto",
+        Some(InstallMethod::Cargo) => "cargo install kasetto",
+        Some(InstallMethod::Installer) | None => "kst self update",
     }
 }
 
@@ -323,42 +297,6 @@ mod tests {
         let s = render_notice("1.0.0", "2.0.0", true);
         assert!(s.contains("\x1b["));
         assert!(s.contains("New version available"));
-    }
-
-    #[test]
-    fn classify_install_path_detects_homebrew() {
-        assert_eq!(
-            classify_install_path("/opt/homebrew/bin/kasetto"),
-            InstallMethod::Homebrew
-        );
-        assert_eq!(
-            classify_install_path("/usr/local/Cellar/kasetto/2.8.1/bin/kasetto"),
-            InstallMethod::Homebrew
-        );
-        assert_eq!(
-            classify_install_path("/home/linuxbrew/.linuxbrew/bin/kasetto"),
-            InstallMethod::Homebrew
-        );
-    }
-
-    #[test]
-    fn classify_install_path_detects_cargo() {
-        assert_eq!(
-            classify_install_path("/home/me/.cargo/bin/kasetto"),
-            InstallMethod::Cargo
-        );
-    }
-
-    #[test]
-    fn classify_install_path_falls_back_to_installer() {
-        assert_eq!(
-            classify_install_path("/usr/local/bin/kasetto"),
-            InstallMethod::Installer
-        );
-        assert_eq!(
-            classify_install_path("/home/me/.local/bin/kasetto"),
-            InstallMethod::Installer
-        );
     }
 
     #[test]
