@@ -62,6 +62,17 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Installers and the update check live in the dl.kasetto.dev R2 bucket, where Cloudflare
+      // counts them. Released binaries call /latest forever, so it stays a temporary redirect
+      ...[
+        ["/install", "install.sh"],
+        ["/install.ps1", "install.ps1"],
+        ["/latest", "latest.json"],
+      ].map(([source, object]) => ({
+        source,
+        destination: `https://dl.kasetto.dev/${object}`,
+        permanent: false,
+      })),
       // docs.kasetto.dev/ -> kasetto.dev/docs
       {
         source: "/",

@@ -6,15 +6,14 @@ Deploy Site workflow, run by hand on a released `site/v*` tag, is what deploys i
 
 Paths here start at the repo root, except `public/` and `mdx-components.tsx`, which sit in `site/`. The
 root `AGENTS.md` holds the repo map, the docs list, and the rules that cross units, including the
-generated config blocks and the update-check counters. Setup and the [`just`](https://github.com/casey/just) recipes are in
+generated config blocks and the update check. Setup and the [`just`](https://github.com/casey/just) recipes are in
 [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ## Never
 
-- Never store a raw IP or a stable per-machine id in the site counters. `site/lib/stats.ts` hashes IP +
-  user agent with the counted period inside the digest, so it rotates with that period. A distinct
-  count needs a digest stable across the period it reports: unioning daily HyperLogLogs over a week
-  counts one machine seven times, which is why the weekly figure has its own week-stamped key
+- Never turn the `/install`, `/install.ps1` or `/latest` redirects in `site/next.config.mjs` into
+  routes, rewrites or proxies, or add a counter or store to the site. Usage is counted by Cloudflare on
+  `dl.kasetto.dev`, and `/latest` stays a 307 because released binaries call it forever
 
 ## Silent Failure Modes
 

@@ -4,9 +4,9 @@ The source of [kasetto.dev](https://kasetto.dev): the landing page and the docum
 
 ## Layout
 
-- `app/` - the routes, components, and styles, including `/changelog`, `/install`, `/install.ps1`, `/latest`, and `/stats`
+- `app/` - the routes, components, and styles, including `/changelog`. `next.config.mjs` redirects `/install`, `/install.ps1`, and `/latest` to `dl.kasetto.dev`
 - `content/docs/` - the documentation pages, ordered by `content/docs/meta.json`
-- `lib/` - the GitHub, changelog, install-script, stats, palette, and brand-mark helpers
+- `lib/` - the GitHub, changelog, palette, and brand-mark helpers
 
 ## Further Reading
 

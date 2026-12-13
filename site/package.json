@@ -17,7 +17,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@upstash/redis": "^1.41.1",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
     "fumadocs-core": "^16.20.4",

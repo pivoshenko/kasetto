@@ -353,9 +353,11 @@ By default, Kasetto installs into each agent's directory in your home. To instal
 
 ## Update Check
 
-Once every 24 hours, Kasetto asks `https://kasetto.dev/latest` for the newest version and caches the answer. If a newer version exists, the next command ends with a one-line notice. The check runs in the background. If it fails, such as offline or behind a proxy, the command runs as normal and prints nothing about it.
+Once every 24 hours, Kasetto fetches `https://dl.kasetto.dev/latest.json` for the newest version and caches the answer. If a newer version exists, the next command ends with a one-line notice. The check runs in the background. If it fails, such as offline or behind a proxy, the command runs as normal and prints nothing about it.
 
-The endpoint counts each request anonymously, which is how the project measures active installs. It stores a salted digest of the IP and user agent, never the IP. The digest changes with each counting period, so the daily count cannot be linked past that day, or the weekly count past that ISO week. `kst self update` still downloads binaries straight from GitHub.
+The request carries no identifier of its own. Kasetto's User-Agent names its version, operating system, CPU architecture, how it was installed (`brew`, `scoop`, `cargo`, or `installer`, left out when unknown), and `ci` when the `CI` environment variable is set, for example `kasetto/3.16.2 (macos; aarch64; brew)`. Kasetto sends the same User-Agent on every request it makes, such as fetching sources.
+
+`dl.kasetto.dev` is a file host on Cloudflare, which sees the request's IP address like any web host. The project counts active installs and updates as distinct IP addresses per day, ISO week, and month in Cloudflare's own request analytics for that host, and never stores the addresses. Requests marked `ci` are left out of those counts. `kst self update` still downloads binaries straight from GitHub.
 
 To opt out, set `KASETTO_NO_UPDATE_CHECK` to any value other than `0`:
 
