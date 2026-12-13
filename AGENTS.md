@@ -30,16 +30,16 @@ This file holds the map and the rules that cross units.
   into them, see `CONTRIBUTING.md`
 - Never bump a version by hand. Releases are `workflow_dispatch`-only and [git-cliff](https://github.com/orhun/git-cliff) resolves each
   unit's version from the commits under its folder, bumps `cli/Cargo.toml` for the CLI, tags, and publishes
-- Never prefix a CLI tag. The CLI tags `v<version>`, because every installed copy reads GitHub's
-  `releases/latest` (`kst self update` directly, the update notice through `site/lib/github.ts`) and
-  strips only the `v`, both install scripts download from the tag it returns, and the [Homebrew](https://brew.sh) and [Scoop](https://scoop.sh)
-  URLs are built on `v<version>`
+- Never prefix a CLI tag. The CLI tags `v<version>`, because every installed copy strips only the `v`
+  from the tag it is told is latest (`kst self update` from GitHub's `releases/latest`, the update notice
+  from `latest.json`, which Release CLI writes from the tag), both install scripts download from the tag
+  GitHub returns, and the [Homebrew](https://brew.sh) and [Scoop](https://scoop.sh) URLs are built on `v<version>`
 - Never mark a site release Latest. Release Site passes `--latest=false`; a Latest `site/v<version>`
   would hand that tag to every installed CLI
 - Never rename `.github/workflows/release-cli.yaml`. crates.io trusted publishing is registered against that
   file, so a rename needs the trusted publisher updated on crates.io first
-- Never move `scripts/install.sh` or `scripts/install.ps1`. `site/lib/install-script.ts` proxies their raw
-  `main` URL, and the docs and the scripts' own headers publish it
+- Never move `scripts/install.sh` or `scripts/install.ps1`. Release CLI uploads them from those paths to
+  the `kasetto` R2 bucket behind `dl.kasetto.dev`, which `kasetto.dev/install` and `/install.ps1` redirect to
 
 ## Where the Units Meet
 
@@ -53,14 +53,19 @@ This file holds the map and the rules that cross units.
 - The agent roster, the subcommand list, and each asset kind's behavior are mirrored by hand in the README
   and `site/content/docs/`, see Cross-Cutting Changes
 
-**Update check and site counters.** `cli/src/update_notifier.rs` asks `kasetto.dev/latest` (not the GitHub
-API) for the newest version once per 24h, which is also the project's only active-install metric.
+**Update check and usage counts.** `cli/src/update_notifier.rs` fetches
+`https://dl.kasetto.dev/latest.json` (not the GitHub API) for the newest version once per 24h.
 `cli/src/commands/self_update.rs` keeps its own `fetch_latest_release` against GitHub because it needs the release
 asset list - the two are deliberately separate, so never collapse them. `KASETTO_NO_UPDATE_CHECK`
-opts out. On the site, `site/lib/stats.ts` holds every counter ([Upstash](https://upstash.com) [Redis](https://redis.io) via `KV_REST_API_*` or
-`UPSTASH_REDIS_REST_*`), `/install` and `/install.ps1` count script downloads through
-`site/lib/install-script.ts`, `/latest` counts CLI pings, and `/stats` reads them back. All of it
-no-ops when no credentials are present, so previews and local dev still work.
+opts out. `dl.kasetto.dev` is the public `kasetto` [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket;
+Release CLI's `upload-r2` job writes `install.sh`, `install.ps1` and `latest.json` (`{"tag_name":"v<version>"}`)
+into it. No code counts anything: Cloudflare's zone analytics on that host, read by an external collector,
+give installs (installer fetches), active machines and updates (`latest.json` fetches keyed on the
+User-Agent), and GitHub release download counts give downloads. The shared client in `cli/src/fsops/http.rs`
+sends `kasetto/<version> (<os>; <arch>[; <channel>][; ci])`, the channel from `cli/src/install_method.rs`
+and `ci` when `CI` is set; keep that format, the collector parses it. The site only redirects
+`/install`, `/install.ps1` and `/latest` to the bucket in `site/next.config.mjs` (307, because released
+binaries still call `kasetto.dev/latest`), and holds no counter or store.
 
 ## Commands
 
