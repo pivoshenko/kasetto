@@ -3,7 +3,7 @@
 # https://github.com/pivoshenko/kasetto
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/pivoshenko/kasetto/main/scripts/install.sh | sh
+#   curl -fsSL https://kasetto.dev/install | sh
 #
 # Environment variables:
 #   KASETTO_VERSION     - version tag to install (default: latest release)

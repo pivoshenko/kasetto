@@ -3,7 +3,7 @@
 # https://github.com/pivoshenko/kasetto
 #
 # Usage:
-#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/pivoshenko/kasetto/main/scripts/install.ps1 | iex"
+#   powershell -ExecutionPolicy Bypass -c "irm https://kasetto.dev/install.ps1 | iex"
 #
 # Environment variables:
 #   KASETTO_VERSION     - version tag to install (default: latest release)

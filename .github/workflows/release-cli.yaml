@@ -151,6 +151,39 @@ jobs:
           TAG: ${{ needs.tag.outputs.tag }}
         run: gh release create "$TAG" --verify-tag --latest --title "$TAG" --notes-file notes.md dist/*
 
+  upload-r2:
+    needs: [tag, release]
+    runs-on: ubuntu-26.04-arm
+    environment: prod
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ needs.tag.outputs.tag }}
+
+      - name: Upload to dl.kasetto.dev
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          ENDPOINT: https://bc98a6a66bd1b3c6f690720e6e94f140.r2.cloudflarestorage.com
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          aws --version
+          put() {
+            aws s3 cp --endpoint-url "$ENDPOINT" --no-progress "$1" "s3://kasetto/$2" \
+              --cache-control "public, max-age=300" --content-type "$3"
+          }
+          printf '{"tag_name":"%s"}' "$TAG" > latest.json
+          put scripts/install.sh install.sh "text/plain; charset=utf-8"
+          put scripts/install.ps1 install.ps1 "text/plain; charset=utf-8"
+          put latest.json latest.json "application/json"
+
   publish-crates:
     needs: [tag, release]
     runs-on: ubuntu-26.04-arm

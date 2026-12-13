@@ -30,7 +30,7 @@ $H cleanup  <run>                              # delete the sandbox, keep the ev
 What `run` enforces, and why:
 
 - `env -i` with only `PATH=<sandbox>/bin:/usr/bin:/bin`, `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `TMPDIR`, `KASETTO_NO_UPDATE_CHECK=1` and `NO_COLOR=1`. This scrubs `KASETTO_CONFIG`, `CODEX_HOME`, `GROK_HOME`, forge tokens and any `codex` or `grok` on the real `PATH`
-- `KASETTO_NO_UPDATE_CHECK=1` because the update check pings `kasetto.dev/latest`, which is the project's only active-install metric. A verification run must never inflate it
+- `KASETTO_NO_UPDATE_CHECK=1` because the update check fetches `dl.kasetto.dev/latest.json`, where Cloudflare counts active installs. A verification run must never inflate it
 - The cwd is always inside the sandbox (default `project/`). Project scope roots at the config file's directory, and config discovery tries `./kasetto.yaml` first, so a `kst sync` from the repository root would write the repository's own `.claude/`, `CLAUDE.md` and `.mcp.json`
 - The binary is a copy in `<sandbox>/bin/kst`, and `kst self ...`, `kst update`, `kst uninstall` are refused: they reach GitHub, replace the binary, or delete it
 
