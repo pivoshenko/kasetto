@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [site 1.2.0] - 2026-12-13
+
+### Bug fixes
+
+- [mcps] Resolve remote pack secrets only for listed references
+- [source] Send host tokens only to their provider's hosts
+- [source] Skip link entries when extracting archives
+
+### Build
+
+- [deps] Bump dependencies
+
+### Documentation
+
+- Standardize contributing, docs, tool links and badges
+- Move developer commands to CONTRIBUTING and CI/CD detail to docs
+
+### Features
+
+- [site] Redirect the installers and update check to dl.kasetto.dev
+
 ## [cli 3.16.2] - 2026-12-12
 
 ### Bug fixes
