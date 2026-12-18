@@ -106,7 +106,11 @@ then the global `kasetto/kasetto.yaml`. Every scope-less config shares the globa
 scope is global only by default (`model::scope_defaults_to_global`: no flag, no `scope:`, a local file other
 than `lib.rs::designated_config_path`) first dry-runs itself and is refused if it would remove anything.
 Keep `Global` as the default: changing it breaks every scope-less global config. `model/extend.rs` implements `extends:` as a YAML-level merge
-before deserialization: scalars replace, asset lists merge by identity tuple.
+before deserialization: scalars replace, asset lists merge by identity tuple. Several `--config` values
+go to `commands/sync/batch.rs`, which loads every config first, refuses two that resolve to one lock
+(each sync prunes what its lock holds and its config lacks, so they would uninstall each other), then
+syncs each as an independent unit and keeps going past a failed one. Kasetto deliberately stores no
+list of projects; the list lives on the command line.
 
 **Lock file and runtime state.** Deliberately two files: `kasetto.lock` (`lock.rs`) is the committed,
 portable record, and `state.rs` holds machine-local runtime state (last run, latest `doctor` report) in

@@ -106,6 +106,9 @@ kst sync
 
 # or point at a shared team config over HTTPS
 kst sync --config https://example.com/team-skills.yaml
+
+# or sync your global config and several projects in one run, each with its own lock
+kst sync --config ~/.config/kasetto/kasetto.yaml ~/code/*/kasetto.yaml
 ```
 
 Want bare `kst sync` to always pull from a remote URL? Persist it in `~/.config/kasetto/config.yaml`:

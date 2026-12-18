@@ -148,6 +148,16 @@ Run sync from each workspace directory. Each one gets its own `./kasetto.lock`.
 kst sync
 ```
 
+## Global Skills Plus Several Projects in One Run
+
+Keep a project-scoped `kasetto.yaml` in each project, as above, and a global config for what every project shares. One command syncs them all, each into its own place with its own lock:
+
+```bash
+kst sync --config ~/.config/kasetto/kasetto.yaml ~/code/project-a/kasetto.yaml ~/code/project-b/kasetto.yaml
+```
+
+Kasetto stores no list of your projects. Keep the command in a shell alias or a task runner, or let a glob such as `~/code/*/kasetto.yaml` pick the projects up. A project that fails does not stop the others. See [Several Configs](/docs/commands#several-configs).
+
 ## Multiple Agents from One Config
 
 List several agents under `agent:` to install the same skills and MCPs into each:
