@@ -24,7 +24,7 @@ use crate::colors::{ACCENT, ATTENTION, ERROR, RESET, SECONDARY, SUCCESS};
 use crate::commands::Outcome;
 use crate::error::Result;
 use crate::fsops::{load_config_any, now_unix, now_unix_str, resolve_destinations, scope_root};
-use crate::lock::{load_lock, save_lock};
+use crate::lock::{LockFile, load_lock, save_lock};
 use crate::model::{Action, Config, Report, Scope, State, Summary, resolve_scope};
 use crate::state::{RuntimeState, load_runtime_state, save_runtime_state};
 use crate::ui::{
@@ -235,41 +235,21 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
     let mut summary = Summary::default();
     let mut actions = Vec::new();
 
-    {
-        let mut sm = SyncMut {
-            state: &mut state,
-            runtime: &mut runtime,
-            summary: &mut summary,
-            actions: &mut actions,
-        };
-        skills::sync_skills(&ctx, &mut sm)?;
-    }
-    commands::sync_commands(&ctx, &mut lock, &mut summary, &mut actions)?;
-    let mut warnings = agents::sync_agents(&ctx, &mut lock, &mut summary, &mut actions)?;
-    instructions::sync_instructions(&ctx, &mut lock, &mut summary, &mut actions)?;
-    let secrets_need_update = mcps::sync_mcps(&ctx, &mut lock, &mut summary, &mut actions)?;
-    warnings.extend(plugins::sync_plugins(
+    let gate = gate::effective_threshold(cfg.audit_fail_on(), opts.audit, opts.no_audit).map(
+        |threshold| {
+            let fail_on_unverified = opts.fail_on_unverified || cfg.audit_fail_on_unverified();
+            (threshold, fail_on_unverified)
+        },
+    );
+    let (warnings, secrets_need_update, audit) = sync_assets(
         &ctx,
+        gate,
         &mut lock,
+        &mut state,
+        &mut runtime,
         &mut summary,
         &mut actions,
-    )?);
-
-    if !opts.dry_run {
-        lock.apply_state(&state);
-    }
-
-    // The gate judges the files just written, so it runs before the report is
-    // rendered or saved: `--json` and `doctor` then see its verdict, not a
-    // report that says everything succeeded next to a non-zero exit. Dry runs
-    // install nothing, so there is nothing new to judge
-    let audit = match gate::effective_threshold(cfg.audit_fail_on(), opts.audit, opts.no_audit) {
-        Some(threshold) if !opts.dry_run => {
-            let fail_on_unverified = opts.fail_on_unverified || cfg.audit_fail_on_unverified();
-            Some(gate::enforce(&ctx, &lock, threshold, fail_on_unverified)?)
-        }
-        _ => None,
-    };
+    )?;
 
     let report = Report {
         run_id: format!("{}", now_unix()),
@@ -334,6 +314,62 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
     Ok(Outcome::from_failed(
         report.summary.failed > 0 || report.summary.broken > 0 || gate_failed,
     ))
+}
+
+/// Run every asset leg, then the audit gate when `gate` carries a threshold.
+/// Returns the warnings, whether a synced MCP server carries secrets, and the
+/// gate's verdict.
+///
+/// Each leg records an asset as it writes it, so on an error the lock is still
+/// saved before the error propagates. Otherwise whatever the earlier legs
+/// installed stays on disk unrecorded, and no later sync would prune it.
+fn sync_assets(
+    ctx: &SyncContext<'_>,
+    gate: Option<(crate::audit::RiskLevel, bool)>,
+    lock: &mut LockFile,
+    state: &mut State,
+    runtime: &mut RuntimeState,
+    summary: &mut Summary,
+    actions: &mut Vec<Action>,
+) -> Result<(Vec<String>, bool, Option<crate::model::AuditGate>)> {
+    let synced = (|| {
+        skills::sync_skills(
+            ctx,
+            &mut SyncMut {
+                state,
+                runtime,
+                summary,
+                actions,
+            },
+        )?;
+        commands::sync_commands(ctx, lock, summary, actions)?;
+        let mut warnings = agents::sync_agents(ctx, lock, summary, actions)?;
+        instructions::sync_instructions(ctx, lock, summary, actions)?;
+        let secrets_need_update = mcps::sync_mcps(ctx, lock, summary, actions)?;
+        warnings.extend(plugins::sync_plugins(ctx, lock, summary, actions)?);
+        Ok((warnings, secrets_need_update))
+    })();
+    if ctx.dry_run {
+        return synced.map(|(warnings, secrets)| (warnings, secrets, None));
+    }
+    lock.apply_state(state);
+    // The gate judges the files just written, so it runs before the report is
+    // rendered or saved: `--json` and `doctor` then see its verdict, not a
+    // report that says everything succeeded next to a non-zero exit. Dry runs
+    // install nothing, so there is nothing new to judge
+    let synced = synced.and_then(|(warnings, secrets)| {
+        let audit = match gate {
+            Some((threshold, fail_on_unverified)) => {
+                Some(gate::enforce(ctx, lock, threshold, fail_on_unverified)?)
+            }
+            None => None,
+        };
+        Ok((warnings, secrets, audit))
+    });
+    if synced.is_err() {
+        save_lock(lock, ctx.scope, ctx.cfg_dir)?;
+    }
+    synced
 }
 
 /// `-vv` (and higher) diagnostic header printed before the sync proper:
@@ -665,21 +701,15 @@ pub(crate) fn run_for_test(config: &Path, locked: bool) -> Result<(Summary, Vec<
     let mut runtime = RuntimeState::default();
     let mut summary = Summary::default();
     let mut actions = Vec::new();
-    skills::sync_skills(
+    sync_assets(
         &ctx,
-        &mut SyncMut {
-            state: &mut state,
-            runtime: &mut runtime,
-            summary: &mut summary,
-            actions: &mut actions,
-        },
+        None,
+        &mut lock,
+        &mut state,
+        &mut runtime,
+        &mut summary,
+        &mut actions,
     )?;
-    commands::sync_commands(&ctx, &mut lock, &mut summary, &mut actions)?;
-    agents::sync_agents(&ctx, &mut lock, &mut summary, &mut actions)?;
-    instructions::sync_instructions(&ctx, &mut lock, &mut summary, &mut actions)?;
-    mcps::sync_mcps(&ctx, &mut lock, &mut summary, &mut actions)?;
-    plugins::sync_plugins(&ctx, &mut lock, &mut summary, &mut actions)?;
-    lock.apply_state(&state);
     save_lock(&mut lock, scope, &cfg_dir)?;
     Ok((summary, actions))
 }
@@ -800,5 +830,43 @@ mod tests {
             action("unchanged", Some("b")),
         ]);
         assert_eq!(failed_actions(&report).count(), 0);
+    }
+
+    #[test]
+    fn a_skill_installed_before_a_later_leg_errors_is_pruned_once_dropped() {
+        let root = crate::fsops::temp_dir("kasetto-sync-error-keeps-lock");
+        let (pack, project) = (root.join("pack"), root.join("project"));
+        fs::create_dir_all(pack.join("skills/kept")).unwrap();
+        fs::write(pack.join("skills/kept/SKILL.md"), "# kept\n").unwrap();
+        fs::create_dir_all(pack.join("mcps")).unwrap();
+        fs::write(
+            pack.join("mcps/echo.json"),
+            r#"{"mcpServers": {"echo": {"command": "echo"}}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(&project).unwrap();
+        let config = project.join("kasetto.yaml");
+        let mcps = format!("mcps:\n  - source: {}\n    mcps: \"*\"\n", pack.display());
+        let head = "scope: project\nagent: claude-code\n";
+        fs::write(
+            &config,
+            format!(
+                "{head}skills:\n  - source: {}\n    skills: \"*\"\n{mcps}",
+                pack.display()
+            ),
+        )
+        .unwrap();
+        fs::write(project.join(".mcp.json"), "{ not json").unwrap();
+
+        assert!(run_for_test(&config, false).is_err());
+        let installed = project.join(".claude/skills/kept");
+        assert!(installed.join("SKILL.md").is_file());
+
+        fs::write(project.join(".mcp.json"), "{}").unwrap();
+        fs::write(&config, format!("{head}{mcps}")).unwrap();
+        let (summary, actions) = run_for_test(&config, false).unwrap();
+        assert_eq!(summary.removed, 1, "{actions:?}");
+        assert!(!installed.exists());
+        fs::remove_dir_all(root).unwrap();
     }
 }

@@ -63,7 +63,9 @@ recipes are in [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 ## Architecture
 
 **Sync.** The five asset kinds meet in `commands/sync/`, one submodule per kind plus a shared `mod.rs`
-holding `SyncContext`, `SyncMut`, and the shared orphan-pruning pass `remove_stale`. Discovery
+holding `SyncContext`, `SyncMut`, the shared orphan-pruning pass `remove_stale`, and `sync_assets`, which runs
+the legs and the audit gate and saves the lock before propagating any error, so an asset an earlier leg wrote is
+never left on disk unrecorded and unprunable. Discovery
 conventions live in `source/mod.rs`: skills are directories with a `SKILL.md`, commands are
 `commands/**/*.md` with nesting namespaced by `:` (`commands/git/commit.md` -> `git:commit`),
 instructions are `instructions/**/*.{md,mdc}` with the same namespacing, subagents are a flat
