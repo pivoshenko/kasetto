@@ -15,7 +15,7 @@ If you commit `kasetto.lock`, sync with `--locked`. It installs what the lock pi
 kst sync --locked
 ```
 
-A stale lock fails the build. `--locked` still repairs installed files that were changed by hand. It also skips Codex plugin installs with a warning, because they can reach the network. A fresh runner gets them only from a sync without `--locked`.
+A stale lock fails the build. So does a remote instruction whose block in a shared file such as `CLAUDE.md` is behind the lock, because rewriting it needs a fetch. Run a plain `kst sync` and commit the file. `--locked` still repairs installed files that were changed by hand. It also skips Codex plugin installs with a warning, because they can reach the network. A fresh runner gets them only from a sync without `--locked`.
 
 ### Validate Without Writing
 

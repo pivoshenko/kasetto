@@ -124,7 +124,7 @@ When you remove a source from `kasetto.yaml` and sync, Kasetto removes everythin
 
 ### `kst clean`
 
-`kst clean` removes everything that the lock records for the scope, then clears the lock. It also strips every Kasetto block from the scope's shared instruction files, including blocks no lock entry owns. To see what it would remove first, pass `--dry-run`.
+`kst clean` removes everything that the lock records for the scope, then clears the lock. It also strips from the scope's shared instruction files the Kasetto blocks that no lock entry owns any more but that carry the name of an instruction in the lock, such as one a moved source left behind. To see what it would remove first, pass `--dry-run`.
 
 ## Edge Cases
 

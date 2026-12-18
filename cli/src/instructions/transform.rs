@@ -1,5 +1,6 @@
 //! Module that contains per-format instruction rendering and managed-block aggregate edits.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use crate::frontmatter::Parsed;
@@ -111,37 +112,106 @@ pub(crate) fn block_id(source: &str, name: &str) -> String {
     format!("{name}-{}", &digest[..8])
 }
 
-/// Every kasetto-managed instruction block id present in `text`, in file order:
-/// the `<id>` inside each top-level `<!-- kasetto:instruction:<id> START -->`
-/// marker that has its END. Used to find orphaned blocks (markers kasetto wrote
-/// whose id the lock no longer tracks) without ever inspecting user-authored
-/// prose.
+/// A top-level kasetto-managed block found in an aggregate file.
+pub(crate) struct ScannedBlock {
+    pub(crate) id: String,
+    /// The bytes from the start of the START marker to the end of the END
+    /// marker, or `None` when no END follows START, as a hand edit can leave.
+    pub(crate) span: Option<Range<usize>>,
+}
+
+/// Every top-level `<!-- kasetto:instruction:<id> START -->` marker in `text`,
+/// in file order. Used to find orphaned blocks (markers kasetto wrote whose id
+/// the lock no longer tracks) without ever inspecting user-authored prose.
 ///
 /// Only ids matching the shape [`block_id`] emits (`<name>-<8 lowercase hex>`)
-/// count, and the scan resumes after each block's END, so a marker quoted inside
-/// a block's body is never taken for a block of its own.
-pub(crate) fn scan_managed_block_ids(text: &str) -> Vec<String> {
+/// count. Markers inside a fenced code block are a user's example, not a
+/// block. The scan resumes after each block's END, so a marker or a fence
+/// inside a block's body never counts or hides a later block.
+pub(crate) fn scan_managed_blocks(text: &str) -> Vec<ScannedBlock> {
     const PREFIX: &str = "<!-- kasetto:instruction:";
     const CLOSE: &str = " -->";
     let mut out = Vec::new();
-    let mut rest = text;
-    while let Some(i) = rest.find(PREFIX) {
-        let after = &rest[i + PREFIX.len()..];
-        let Some(j) = after.find(CLOSE) else { break };
-        rest = &after[j + CLOSE.len()..];
-        let Some(id) = after[..j].strip_suffix(" START") else {
-            continue;
-        };
-        if !looks_like_block_id(id) {
+    let mut fence: Option<(u8, usize)> = None;
+    let mut pos = 0;
+    'lines: while pos < text.len() {
+        let line_end = text[pos..].find('\n').map_or(text.len(), |n| pos + n + 1);
+        let line = &text[pos..line_end];
+        if let Some((ch, len)) = fence {
+            if fence_run(line)
+                .is_some_and(|(c, n, rest)| c == ch && n >= len && rest.trim().is_empty())
+            {
+                fence = None;
+            }
+            pos = line_end;
             continue;
         }
-        let (_, end) = markers(id);
-        if let Some(e) = rest.find(&end) {
-            out.push(id.to_string());
-            rest = &rest[e + end.len()..];
+        if let Some((ch, len, _)) = fence_run(line) {
+            fence = Some((ch, len));
+            pos = line_end;
+            continue;
         }
+        let mut at = pos;
+        while let Some(i) = text[at..line_end].find(PREFIX) {
+            let marker = at + i;
+            let after = marker + PREFIX.len();
+            let Some(j) = text[after..line_end].find(CLOSE) else {
+                break;
+            };
+            at = after + j + CLOSE.len();
+            let Some(id) = text[after..after + j].strip_suffix(" START") else {
+                continue;
+            };
+            if !looks_like_block_id(id) {
+                continue;
+            }
+            let (_, end) = markers(id);
+            let Some(e) = text[at..].find(&end) else {
+                out.push(ScannedBlock {
+                    id: id.to_string(),
+                    span: None,
+                });
+                continue;
+            };
+            let block_end = at + e + end.len();
+            out.push(ScannedBlock {
+                id: id.to_string(),
+                span: Some(marker..block_end),
+            });
+            pos = text[block_end..]
+                .find('\n')
+                .map_or(text.len(), |n| block_end + n + 1);
+            continue 'lines;
+        }
+        pos = line_end;
     }
     out
+}
+
+/// The id of every complete top-level block [`scan_managed_blocks`] finds.
+#[cfg(test)]
+pub(crate) fn scan_managed_block_ids(text: &str) -> Vec<String> {
+    scan_managed_blocks(text)
+        .into_iter()
+        .filter(|b| b.span.is_some())
+        .map(|b| b.id)
+        .collect()
+}
+
+/// The fence character, run length and rest of `line` when it opens or
+/// closes a CommonMark fenced code block: up to three spaces, then three or
+/// more backticks or tildes.
+fn fence_run(line: &str) -> Option<(u8, usize, &str)> {
+    let trimmed = line.trim_start_matches(' ');
+    if line.len() - trimmed.len() > 3 {
+        return None;
+    }
+    let ch = *trimmed.as_bytes().first()?;
+    if ch != b'`' && ch != b'~' {
+        return None;
+    }
+    let len = trimmed.bytes().take_while(|&b| b == ch).count();
+    (len >= 3).then(|| (ch, len, &trimmed[len..]))
 }
 
 /// Whether `id` has the `<name>-<8 lowercase hex>` shape produced by [`block_id`].
@@ -239,9 +309,16 @@ pub(crate) fn block_source_hash<'a>(text: &'a str, id: &str) -> Option<&'a str> 
 /// absent.
 pub(crate) fn remove_block(existing: &str, id: &str) -> String {
     let (start, end) = markers(id);
-    let Some((s, region_end)) = find_block(existing, &start, &end) else {
-        return existing.to_string();
-    };
+    match find_block(existing, &start, &end) {
+        Some((s, region_end)) => remove_span(existing, s..region_end),
+        None => existing.to_string(),
+    }
+}
+
+/// Remove the bytes in `span` from `existing`, collapsing the blank lines
+/// around it the way [`remove_block`] does.
+pub(crate) fn remove_span(existing: &str, span: Range<usize>) -> String {
+    let (s, region_end) = (span.start, span.end);
     let before = existing[..s].trim_end_matches(['\r', '\n']);
     let after = existing[region_end..].trim_start_matches(['\r', '\n']);
     match (before.is_empty(), after.is_empty()) {
@@ -395,6 +472,38 @@ mod tests {
             scan_managed_block_ids(&text),
             vec!["style-0000abcd".to_string()]
         );
+    }
+
+    #[test]
+    fn scan_skips_fenced_markers_with_crlf_and_longer_fences() {
+        let example = "<!-- kasetto:instruction:style-1a2b3c4d START -->\r\nx\r\n<!-- kasetto:instruction:style-1a2b3c4d END -->\r\n";
+        let text = format!("````md\r\n```\r\n{example}````  \r\n");
+        assert!(scan_managed_blocks(&text).is_empty());
+        let real = upsert_block(&text, "style-0000abcd", "h", "body");
+        assert_eq!(
+            scan_managed_block_ids(&real),
+            vec!["style-0000abcd".to_string()]
+        );
+    }
+
+    #[test]
+    fn scan_keeps_finding_blocks_after_a_fence_left_open_inside_one() {
+        let first = upsert_block("", "a-0000abcd", "h", "```rust\nunclosed");
+        let both = upsert_block(&first, "b-0000abcd", "h", "beta");
+        assert_eq!(
+            scan_managed_block_ids(&both),
+            vec!["a-0000abcd".to_string(), "b-0000abcd".to_string()]
+        );
+    }
+
+    #[test]
+    fn scan_reports_a_start_with_no_end_without_a_span() {
+        let text = "<!-- kasetto:instruction:style-0000abcd START -->\nbody\n";
+        let found = scan_managed_blocks(text);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, "style-0000abcd");
+        assert!(found[0].span.is_none());
+        assert!(scan_managed_block_ids(text).is_empty());
     }
 
     #[test]

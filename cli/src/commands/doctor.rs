@@ -907,11 +907,13 @@ fn find_orphan_blocks(
         };
         let owned_ids = owned.get(path).unwrap_or(&empty);
         let mut seen_ids: HashSet<String> = HashSet::new();
-        for id in crate::instructions::scan_managed_block_ids(&text) {
-            if !owned_ids.contains(&id) && seen_ids.insert(id.clone()) {
+        // A START with no END is reported too: a hand edit that cut the END
+        // leaves exactly that behind
+        for block in crate::instructions::scan_managed_blocks(&text) {
+            if !owned_ids.contains(&block.id) && seen_ids.insert(block.id.clone()) {
                 out.push(UnmanagedEntry {
                     kind: "instruction-block".into(),
-                    name: id,
+                    name: block.id,
                     path: path.to_string_lossy().into(),
                 });
             }
@@ -1159,6 +1161,42 @@ mod tests {
         let owned: HashMap<PathBuf, HashSet<String>> = HashMap::new();
         let found = find_orphan_blocks(&[agents.clone(), agents], &owned);
         assert_eq!(found.len(), 1);
+
+        let _ = fs::remove_dir_all(&proj);
+    }
+
+    #[test]
+    fn orphan_blocks_reports_a_start_whose_end_was_deleted() {
+        let proj = temp_dir("kasetto-doctor-agg-open");
+        fs::create_dir_all(&proj).unwrap();
+        let claude = proj.join("CLAUDE.md");
+        let orphan_id = crate::instructions::block_id("https://x/gone", "ghost");
+        fs::write(
+            &claude,
+            format!("# Mine\n\n<!-- kasetto:instruction:{orphan_id} START -->\nstale\n"),
+        )
+        .unwrap();
+
+        let found = find_orphan_blocks(std::slice::from_ref(&claude), &HashMap::new());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, orphan_id);
+
+        let _ = fs::remove_dir_all(&proj);
+    }
+
+    #[test]
+    fn orphan_blocks_skips_a_fenced_example() {
+        let proj = temp_dir("kasetto-doctor-agg-fenced");
+        fs::create_dir_all(&proj).unwrap();
+        let claude = proj.join("CLAUDE.md");
+        fs::write(
+            &claude,
+            "# Mine\n\n```markdown\n<!-- kasetto:instruction:style-1a2b3c4d START -->\nexample\n<!-- kasetto:instruction:style-1a2b3c4d END -->\n```\n",
+        )
+        .unwrap();
+
+        let found = find_orphan_blocks(std::slice::from_ref(&claude), &HashMap::new());
+        assert!(found.is_empty());
 
         let _ = fs::remove_dir_all(&proj);
     }
