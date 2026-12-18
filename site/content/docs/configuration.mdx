@@ -340,7 +340,7 @@ If you set both, `destination` wins. Use `agent` for a [supported agent](/docs/a
 
 By default, Kasetto installs into each agent's directory in your home. To install into the current project instead, set `scope: project` or pass `--project`. The `--project` and `--global` flags override `scope` in the config.
 
-Every config without `scope:` shares the one global lock, so a project's `kasetto.yaml` that leaves `scope:` out would remove what your global config installed. `kst sync` refuses such a run when the config is not your default one (`~/.config/kasetto/kasetto.yaml`, `$KASETTO_CONFIG`, or the `source:` in `config.yaml`) and the sync would remove anything. It names what it would remove and writes nothing. Set `scope: project` or `scope: global` in that config, or pass `--project` or `--global`. A `--dry-run` is never refused.
+Every config without `scope:` shares the one global lock, so a project's `kasetto.yaml` that leaves `scope:` out would remove what your global config installed. `kst sync` refuses such a run when the config is not your default one (`~/.config/kasetto/kasetto.yaml`, `$KASETTO_CONFIG`, or the `source:` in `config.yaml`) and the sync would remove anything. It names what it would remove and writes nothing. If it is your global config, set `scope: global` in it or pass `--global`, and the sync goes ahead. If it belongs to a project, set `scope: project` or pass `--project`. A `--dry-run` is never refused.
 
 ## Environment Variables
 

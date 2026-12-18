@@ -501,18 +501,20 @@ fn refuse_default_scope_prune(
     if removed.is_empty() {
         return Ok(());
     }
+    // A batch refuses the scope flags, so it is not told to pass them
+    let (global_flag, project_flag) = if scope_flags {
+        (" (or pass `--global`)", " (or pass `--project`)")
+    } else {
+        ("", "")
+    };
     Err(crate::error::err(format!(
         "{cfg_label} sets no `scope:`, so it syncs the global install, and this sync would \
-         remove {} {} there that it does not declare: {}. Add `scope: project` to the config \
-         to install into this project, or `scope: global` if it owns the global install{}",
+         remove {} {} there that it does not declare: {}. If this is your global config, add \
+         `scope: global`{global_flag} and the sync goes ahead. If it belongs to a project, \
+         add `scope: project`{project_flag} to install into the project instead",
         removed.len(),
         pluralize(removed.len(), "item", "items"),
         removed.join(", "),
-        if scope_flags {
-            ", or pass `--project` or `--global`"
-        } else {
-            ""
-        }
     )))
 }
 
@@ -1116,13 +1118,23 @@ mod tests {
         let error = refuse(true).unwrap_err();
         assert!(error.contains("remove 1 item there"), "{error}");
         assert!(error.contains(": dropped."), "{error}");
+        let global_fix = error.find("`scope: global` (or pass `--global`)");
+        let project_fix = error.find("`scope: project` (or pass `--project`)");
+        assert!(global_fix.is_some() && project_fix.is_some(), "{error}");
         assert!(
-            error.ends_with("or pass `--project` or `--global`"),
-            "{error}"
+            global_fix < project_fix,
+            "the global fix comes first: {error}"
         );
         // A batch refuses those flags, so it is not told to pass them
         let error = refuse(false).unwrap_err();
-        assert!(error.ends_with("if it owns the global install"), "{error}");
+        assert!(
+            !error.contains("--global") && !error.contains("--project"),
+            "{error}"
+        );
+        assert!(
+            error.find("scope: global") < error.find("scope: project"),
+            "{error}"
+        );
         assert!(project.join(".claude/skills/dropped/SKILL.md").is_file());
         fs::remove_dir_all(root).unwrap();
     }
