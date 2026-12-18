@@ -69,11 +69,14 @@ Kasetto wraps each instruction in an aggregate file in a managed comment block:
 
 ```markdown
 <!-- kasetto:instruction:comment-punctuation-1a2b3c4d START -->
+<!-- kasetto:instruction:comment-punctuation-1a2b3c4d source-sha256:9f86d081884c7d65... -->
 Code comments never end with a period. Docstrings keep normal sentence punctuation.
 <!-- kasetto:instruction:comment-punctuation-1a2b3c4d END -->
 ```
 
 Kasetto never changes text outside its blocks. `kst remove` and `kst clean` remove only those blocks and never delete the file.
+
+The `source-sha256` line records which version of the source the block came from. When `kasetto.lock` records another version, such as a lock you pulled from another machine, a plain `kst sync` rewrites the block. A block that no lock entry owns any more, such as one left behind when a source moved, is removed by the next `kst sync` or `kst clean`.
 
 Before the first sync into an existing `CLAUDE.md`, run `kst sync --dry-run` to see what would change.
 

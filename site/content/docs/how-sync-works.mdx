@@ -70,7 +70,7 @@ Kasetto hashes each source with SHA-256 and compares the hash with the lock. It 
 | Kind                              | What Kasetto hashes                                                                        | What must also hold                                                                       |
 | --------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | Skills                            | The skill directory                                                                        | The installed directory matches the lock                                                  |
-| Commands, subagents, instructions | The source file                                                                            | Every destination holds what the source renders to. In a shared file such as `CLAUDE.md`, that is the managed block |
+| Commands, subagents, instructions | The source file                                                                            | Every destination holds what the source renders to. In a shared file such as `CLAUDE.md`, that is the managed block, which also records the source hash the lock holds |
 | MCPs                              | The pack file                                                                              | Every server from the last merge is still in the settings file                            |
 | Plugins                           | The marketplace entry, plus the plugin directory if it is inside the marketplace repository | Every settings file still enables the plugin, and Codex still has it enabled and cached   |
 
@@ -124,7 +124,7 @@ When you remove a source from `kasetto.yaml` and sync, Kasetto removes everythin
 
 ### `kst clean`
 
-`kst clean` removes everything that the lock records for the scope, then clears the lock. To see what it would remove first, pass `--dry-run`.
+`kst clean` removes everything that the lock records for the scope, then clears the lock. It also strips every Kasetto block from the scope's shared instruction files, including blocks no lock entry owns. To see what it would remove first, pass `--dry-run`.
 
 ## Edge Cases
 
