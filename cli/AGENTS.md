@@ -102,7 +102,10 @@ uninstall.
 `fsops::resolve_destinations` turns (config, scope) into the concrete skills dirs, an explicit
 `destination:` winning outright. With `--config` omitted, `lib.rs::resolve_config_path` tries
 `$KASETTO_CONFIG`, `./kasetto.yaml`, a `source:` key in the XDG preferences file `kasetto/config.yaml`,
-then the global `kasetto/kasetto.yaml`. `model/extend.rs` implements `extends:` as a YAML-level merge
+then the global `kasetto/kasetto.yaml`. Every scope-less config shares the global lock, so a sync whose
+scope is global only by default (`model::scope_defaults_to_global`: no flag, no `scope:`, a local file other
+than `lib.rs::designated_config_path`) first dry-runs itself and is refused if it would remove anything.
+Keep `Global` as the default: changing it breaks every scope-less global config. `model/extend.rs` implements `extends:` as a YAML-level merge
 before deserialization: scalars replace, asset lists merge by identity tuple.
 
 **Lock file and runtime state.** Deliberately two files: `kasetto.lock` (`lock.rs`) is the committed,

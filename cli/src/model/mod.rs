@@ -19,7 +19,7 @@ pub(crate) use agent::{
 pub(crate) use config::{
     AgentEntry, AgentSourceSpec, AgentsField, CommandEntry, CommandsField, Config, GitPin,
     InstructionEntry, InstructionsField, McpEntry, McpsField, PluginSourceSpec, PluginsField,
-    Scope, SkillTarget, SkillsField, SourceSpec, resolve_scope,
+    Scope, SkillTarget, SkillsField, SourceSpec, resolve_scope, scope_defaults_to_global,
 };
 pub(crate) use config::{
     CommandSourceSpec, INLINE_SOURCE, InlineMcpSpec, InstructionSourceSpec, McpSourceSpec, McpSpec,
