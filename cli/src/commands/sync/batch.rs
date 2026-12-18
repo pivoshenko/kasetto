@@ -8,6 +8,7 @@ use std::time::Instant;
 use crate::colors::{RESET, SECONDARY};
 use crate::commands::Outcome;
 use crate::error::{Result, err};
+use crate::model::Scope;
 use crate::ui::{pluralize, print_json};
 
 use super::{SyncOptions, Unit, check_flags, finish, load_unit, print_synced, sync_unit};
@@ -83,24 +84,41 @@ pub(crate) fn run(configs: &[String], opts: &SyncOptions<'_>) -> Result<Outcome>
 /// one file listed twice, two remote project configs rooted at the cwd)
 /// would uninstall each other's assets on every run.
 fn load_units(configs: &[String]) -> Result<Vec<Unit>> {
-    let mut units = Vec::with_capacity(configs.len());
-    let mut owners: HashMap<PathBuf, String> = HashMap::new();
+    let mut units: Vec<Unit> = Vec::with_capacity(configs.len());
+    let mut owners: HashMap<PathBuf, usize> = HashMap::new();
     for path in configs {
         let unit = load_unit(path, None)?;
         let lock = unit.lock_path()?;
-        if let Some(first) = owners.get(&lock) {
-            return Err(err(format!(
-                "{} and {} would share the lock {}: each config needs its own lock, \
-                 so list a global config once and each project once",
-                first,
-                unit.label,
-                lock.display()
-            )));
+        if let Some(&first) = owners.get(&lock) {
+            return Err(shared_lock_error(&units[first], &unit, &lock));
         }
-        owners.insert(lock, unit.label.clone());
+        owners.insert(lock, units.len());
         units.push(unit);
     }
     Ok(units)
+}
+
+/// Two global units are almost always a project config that left out `scope:`
+/// and so fell back to global, which the generic wording does not reveal.
+fn shared_lock_error(first: &Unit, second: &Unit, lock: &std::path::Path) -> crate::error::Error {
+    if first.scope == Scope::Global && second.scope == Scope::Global {
+        return err(format!(
+            "{} and {} both sync in global scope, so they would share the global lock {}: \
+             a config without `scope:` is global, so give each project's config `scope: project` \
+             and list the global config once. Configs are never merged; \
+             share content between them with `extends:`",
+            first.label,
+            second.label,
+            lock.display()
+        ));
+    }
+    err(format!(
+        "{} and {} would share the lock {}: each config needs its own lock, \
+         so list each project once",
+        first.label,
+        second.label,
+        lock.display()
+    ))
 }
 
 fn print_unit_header(label: &str, first: bool, plain: bool) {
@@ -118,7 +136,6 @@ fn print_unit_header(label: &str, first: bool, plain: bool) {
 mod tests {
     use super::*;
     use crate::fsops::temp_dir;
-    use crate::model::Scope;
     use std::fs;
 
     fn write_config(dir: &std::path::Path, scope: &str) -> String {
@@ -166,8 +183,28 @@ mod tests {
 
         let msg = load_units(&[g1, g2]).err().unwrap().to_string();
 
-        assert!(msg.contains("would share the lock"), "{msg}");
+        assert!(msg.contains("would share the global lock"), "{msg}");
         assert!(msg.contains("g1") && msg.contains("g2"), "{msg}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_project_config_without_scope_is_refused_with_the_fix_named() {
+        let root = temp_dir("kasetto-batch-scopeless");
+        let global = write_config(&root.join("global"), "global");
+        let project = root.join("p");
+        fs::create_dir_all(&project).unwrap();
+        let scopeless = project.join("kasetto.yaml");
+        fs::write(&scopeless, "agent:\n  - claude-code\nskills: []\n").unwrap();
+
+        let msg = load_units(&[global, scopeless.to_string_lossy().into_owned()])
+            .err()
+            .unwrap()
+            .to_string();
+
+        assert!(msg.contains("both sync in global scope"), "{msg}");
+        assert!(msg.contains("`scope: project`"), "{msg}");
+        assert!(!project.join("kasetto.lock").exists());
         let _ = fs::remove_dir_all(&root);
     }
 
