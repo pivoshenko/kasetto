@@ -1,4 +1,6 @@
-
-07a980d71bbc80e84fbfdc07fbe1a7c2f21ca19c:src/audit/mcp.rs:generic-api-key:859
-488af705c831750b8be225814b84d29b745393d2:src/mcps/mod.rs:generic-password:171
-6ca26dbe71168088b21c047a895db98a855a54de:src/mcps/mod.rs:generic-password:176
+# generic-api-key in src/audit/mcp.rs:859, commit 07a980d: test fixture
+1d77ce0ff016895c4aa7e7364d8eb5c5fac4dc1c57de019ad9545422c4b9d67a
+# generic-password in src/mcps/mod.rs:176, commit 6ca26db: test fixture
+012c200386784a16673e239bdec1f095086a9d2f94239f9a8bebadb6d2824248
+# generic-password in src/mcps/mod.rs:171, commit 488af70: test fixture
+d2fb68516a97ee22fa0b77033159b3c13d8a851c92049eb81a2e0d95289fecee

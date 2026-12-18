@@ -32,8 +32,8 @@ jobs:
 
       - name: Install betterleaks
         env:
-          BETTERLEAKS_VERSION: 1.10.1
-          BETTERLEAKS_SHA256: 62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf
+          BETTERLEAKS_VERSION: 2.0.3
+          BETTERLEAKS_SHA256: 8790663ed57553f56aa8b750773c745fc900a5bf88055a224317fea37f096927
         working-directory: ${{ runner.temp }}
         run: |
           curl -fsSLo betterleaks.tar.gz "https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/betterleaks_${BETTERLEAKS_VERSION}_linux_arm64.tar.gz"

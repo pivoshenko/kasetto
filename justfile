@@ -21,7 +21,7 @@ test: cli::test site::test
 update: cli::update site::update
 
 audit-leaks:
-    betterleaks git . --no-banner --redact
+    betterleaks git . --no-banner --redact --ignore-file .betterleaksignore
 
 audit-workflows:
     zizmor .
