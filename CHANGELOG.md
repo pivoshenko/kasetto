@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [site 1.3.0] - 2026-12-18
+
+### Bug fixes
+
+- [sync] Lead the scope refusal with the fix for a global config
+- [instructions] Count a block marker only when it stands alone on its line
+- [sync] Name the missing scope when two configs share the global lock
+- [sync] Refuse a default-scope sync that would prune the global install
+- [source] Refuse a missing local source instead of selecting nothing
+- [sync] Save the lock when a later sync step errors
+- [instructions] Strip only orphan blocks under names the lock owns and skip fenced markers
+- [instructions] Rewrite blocks the lock moved past and strip blocks it no longer owns
+
+### Documentation
+
+- [sync] Say a failed config's lock still records what it installed
+- [sync] Say what a failed config's lock holds after a batch
+
+### Features
+
+- [sync] Sync several configs in one run, each with its own lock
+
 ## [cli 3.18.0] - 2026-12-18
 
 ### Bug fixes
