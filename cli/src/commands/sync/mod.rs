@@ -2,6 +2,7 @@
 //! assets so destinations match the config.
 
 mod agents;
+pub(crate) mod batch;
 mod commands;
 mod gate;
 mod instructions;
@@ -177,6 +178,20 @@ pub(crate) struct SyncOptions<'a> {
 }
 
 pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
+    check_flags(opts)?;
+    let started = Instant::now();
+    let unit = load_unit(opts.config_path, opts.scope_override)?;
+    let synced = sync_unit(&unit, opts, started)?;
+    if opts.as_json {
+        print_json(&synced.report)?;
+    } else if !opts.quiet {
+        print_synced(&synced, opts);
+    }
+    Ok(finish(&synced.report, opts.plain))
+}
+
+/// Reject flag combinations that contradict each other before anything loads.
+fn check_flags(opts: &SyncOptions<'_>) -> Result<()> {
     if opts.locked && opts.update {
         return Err(crate::error::err(
             "`--locked`/`--frozen` and `--update` are contradictory: \
@@ -190,30 +205,76 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
              --locked requires the lock to stand as-is",
         ));
     }
-    let animate = animations_enabled(opts.quiet, opts.as_json, opts.plain);
-    let started = Instant::now();
+    Ok(())
+}
 
-    let (cfg, cfg_dir, cfg_label) = load_config_any(opts.config_path)?;
-    let scope = resolve_scope(opts.scope_override, Some(&cfg))?;
-    let destinations = resolve_destinations(&cfg_dir, &cfg, scope)?;
+/// One config ready to sync: loaded, with its scope resolved. Its lock file,
+/// destinations and stale cleanup all follow from `scope` and `cfg_dir`.
+pub(super) struct Unit {
+    cfg: Config,
+    cfg_dir: PathBuf,
+    label: String,
+    scope: Scope,
+    /// Global only because the config sets no `scope:`, so a sync that would
+    /// prune the global install is refused (`refuse_default_scope_prune`).
+    defaults_to_global: bool,
+}
+
+impl Unit {
+    /// The lock this unit reads and rewrites, which is also the set of assets
+    /// its stale pass may prune.
+    pub(super) fn lock_path(&self) -> Result<PathBuf> {
+        crate::lock::lock_path(self.scope, &self.cfg_dir)
+    }
+}
+
+pub(super) fn load_unit(config_path: &str, scope_override: Option<Scope>) -> Result<Unit> {
+    let (cfg, cfg_dir, label) = load_config_any(config_path)?;
+    let scope = resolve_scope(scope_override, Some(&cfg))?;
+    let designated = crate::designated_config_path();
+    let defaults_to_global =
+        scope_defaults_to_global(config_path, designated.as_deref(), &cfg, scope_override);
+    Ok(Unit {
+        cfg,
+        cfg_dir,
+        label,
+        scope,
+        defaults_to_global,
+    })
+}
+
+/// A finished sync of one unit, saved but not yet rendered.
+pub(super) struct Synced {
+    pub(super) report: Report,
+    secrets_need_update: bool,
+    elapsed: Duration,
+}
+
+/// Install, update and prune one unit's assets and save its lock and runtime
+/// state. An `Err` returns before the lock is saved, so a unit that fails
+/// midway keeps the lock it started with.
+pub(super) fn sync_unit(unit: &Unit, opts: &SyncOptions<'_>, started: Instant) -> Result<Synced> {
+    let animate = animations_enabled(opts.quiet, opts.as_json, opts.plain);
+    let (cfg, cfg_dir, scope) = (&unit.cfg, &unit.cfg_dir, unit.scope);
+    let destinations = resolve_destinations(cfg_dir, cfg, scope)?;
     let destination = destinations[0].clone();
 
     if opts.verbose >= 2 && !opts.quiet && !opts.as_json {
-        emit_resolution_diag(&cfg_label, scope, &destinations, opts.plain);
+        emit_resolution_diag(&unit.label, scope, &destinations, opts.plain);
     }
 
     let secrets = crate::secrets::SecretContext::from_config(
         cfg.secrets.as_ref(),
-        &cfg_dir,
+        cfg_dir,
         opts.allow_missing_secrets,
         opts.plain,
     )?;
 
     let mut ctx = SyncContext {
-        cfg: &cfg,
-        cfg_dir: &cfg_dir,
+        cfg,
+        cfg_dir,
         destinations: &destinations,
-        scope_root: scope_root(scope, &cfg_dir)?,
+        scope_root: scope_root(scope, cfg_dir)?,
         scope,
         dry_run: opts.dry_run,
         animate,
@@ -226,23 +287,17 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
     };
 
     if !opts.dry_run {
-        let designated = crate::designated_config_path();
-        if scope_defaults_to_global(
-            opts.config_path,
-            designated.as_deref(),
-            &cfg,
-            opts.scope_override,
-        ) {
-            refuse_default_scope_prune(&mut ctx, &cfg_label)?;
+        if unit.defaults_to_global {
+            refuse_default_scope_prune(&mut ctx, &unit.label)?;
         }
         for d in &destinations {
             fs::create_dir_all(d)?;
         }
     }
 
-    let mut lock = load_lock(scope, &cfg_dir)?;
+    let mut lock = load_lock(scope, cfg_dir)?;
     let mut state = lock.state();
-    let mut runtime = load_runtime_state(scope, &cfg_dir)?;
+    let mut runtime = load_runtime_state(scope, cfg_dir)?;
     let mut summary = Summary::default();
     let mut actions = Vec::new();
 
@@ -264,7 +319,7 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
 
     let report = Report {
         run_id: format!("{}", now_unix()),
-        config: cfg_label,
+        config: unit.label.clone(),
         destination: destination.to_string_lossy().to_string(),
         dry_run: opts.dry_run,
         summary,
@@ -274,47 +329,60 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
     };
 
     if !opts.dry_run {
-        save_lock(&mut lock, scope, &cfg_dir)?;
+        save_lock(&mut lock, scope, cfg_dir)?;
         runtime.last_run = Some(now_unix_str());
         runtime.save_report_json(&serde_json::to_string(&report)?);
-        save_runtime_state(&runtime, scope, &cfg_dir)?;
+        save_runtime_state(&runtime, scope, cfg_dir)?;
     }
 
-    if opts.as_json {
-        print_json(&report)?;
-    } else if !opts.quiet {
-        let elapsed = started.elapsed();
-        // stdout-gated like `list`/`clean`/`doctor`; `ctx.plain` stays on the
-        // flag alone because it drives stderr spinner labels
-        let report_plain = opts.plain || !crate::ui::color_stdout_enabled();
-        print_resolution_header(&report, report_plain);
-        print_sync_tree(&report, report_plain);
-        print_sync_summary(&report, report_plain, opts.verbose, elapsed, opts.locked);
-        // Collected during the run so they never interleave with the spinner;
-        // stderr may be piped while stdout is a terminal, so gate on stderr
-        let warn_plain = opts.plain || !crate::ui::color_stderr_enabled();
-        for w in &report.warnings {
-            crate::ui::eprint_warn(w, warn_plain);
-        }
-        // A plain sync never re-resolves secrets for an unchanged server, so a
-        // token rotated in env/credentials/op won't propagate until `--update`
-        if secrets_need_update {
-            crate::ui::print_tip(
-                "some synced MCP servers carry secrets; a plain sync won't re-resolve a \
-                 rotated secret; run `kst sync --update` to push changes",
-                report_plain,
-            );
-        }
-        if opts.dry_run {
-            crate::ui::print_tip("run without `--dry-run` to apply", report_plain);
-        }
-    }
+    Ok(Synced {
+        report,
+        secrets_need_update,
+        elapsed: started.elapsed(),
+    })
+}
 
-    // Verdicts go to stderr after the sync output, even under `--json`, where
-    // stdout already carries them in the report
+/// The human report for one synced unit: tree, summary, warnings and tips.
+pub(super) fn print_synced(synced: &Synced, opts: &SyncOptions<'_>) {
+    let report = &synced.report;
+    // stdout-gated like `list`/`clean`/`doctor`; `ctx.plain` stays on the
+    // flag alone because it drives stderr spinner labels
+    let report_plain = opts.plain || !crate::ui::color_stdout_enabled();
+    print_resolution_header(report, report_plain);
+    print_sync_tree(report, report_plain);
+    print_sync_summary(
+        report,
+        report_plain,
+        opts.verbose,
+        synced.elapsed,
+        opts.locked,
+    );
+    // Collected during the run so they never interleave with the spinner;
+    // stderr may be piped while stdout is a terminal, so gate on stderr
+    let warn_plain = opts.plain || !crate::ui::color_stderr_enabled();
+    for w in &report.warnings {
+        crate::ui::eprint_warn(w, warn_plain);
+    }
+    // A plain sync never re-resolves secrets for an unchanged server, so a
+    // token rotated in env/credentials/op won't propagate until `--update`
+    if synced.secrets_need_update {
+        crate::ui::print_tip(
+            "some synced MCP servers carry secrets; a plain sync won't re-resolve a \
+             rotated secret; run `kst sync --update` to push changes",
+            report_plain,
+        );
+    }
+    if opts.dry_run {
+        crate::ui::print_tip("run without `--dry-run` to apply", report_plain);
+    }
+}
+
+/// Print the gate verdict and score the unit. Verdicts go to stderr after the
+/// sync output, even under `--json`, where stdout already carries them.
+pub(super) fn finish(report: &Report, plain: bool) -> Outcome {
     if let Some(gate) = &report.audit {
         // stderr may be piped while stdout is a terminal, so gate color on stderr
-        gate::report(gate, opts.plain || !crate::ui::color_stderr_enabled());
+        gate::report(gate, plain || !crate::ui::color_stderr_enabled());
     }
     let gate_failed = report.audit.as_ref().is_some_and(|g| !g.passed);
 
@@ -322,9 +390,7 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
     // a hard `failed`: the sync ran, but the environment it produced is not the
     // one the config asked for. Returned rather than `process::exit`ed so the
     // single exit path in `app::run` stays single
-    Ok(Outcome::from_failed(
-        report.summary.failed > 0 || report.summary.broken > 0 || gate_failed,
-    ))
+    Outcome::from_failed(report.summary.failed > 0 || report.summary.broken > 0 || gate_failed)
 }
 
 /// Run every asset leg, then the audit gate when `gate` carries a threshold.

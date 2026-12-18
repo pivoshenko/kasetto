@@ -55,9 +55,8 @@ fn dispatch() -> Result<ExitCode> {
                 let quiet = sync.is_quiet();
                 let verbose = sync.verbosity();
                 let plain = sync.resolve_plain();
-                let config = sync.config.unwrap_or_else(|| default_config.clone());
-                crate::commands::sync::run(&crate::commands::sync::SyncOptions {
-                    config_path: &config,
+                let opts = crate::commands::sync::SyncOptions {
+                    config_path: sync.config.first().unwrap_or(&default_config),
                     dry_run: sync.dry_run,
                     quiet,
                     as_json: sync.json,
@@ -72,7 +71,12 @@ fn dispatch() -> Result<ExitCode> {
                     audit: sync.audit.map(|t| t.level()),
                     no_audit: sync.no_audit,
                     fail_on_unverified: sync.fail_on_unverified,
-                })
+                };
+                if sync.config.len() > 1 {
+                    crate::commands::sync::batch::run(&sync.config, &opts)
+                } else {
+                    crate::commands::sync::run(&opts)
+                }
             }
             Commands::Add {
                 source,

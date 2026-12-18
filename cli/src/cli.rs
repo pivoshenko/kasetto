@@ -112,12 +112,12 @@ impl std::fmt::Display for ColorMode {
 
 #[derive(Args, Clone, Debug, Default)]
 pub(crate) struct SyncArgs {
-    #[arg(long)]
+    #[arg(long, num_args = 1.., action = ArgAction::Append, value_name = "CONFIG")]
     #[arg(
-        help = "config path or HTTP(S) URL",
-        long_help = "Configuration location. Supports:\n- local file path\n- HTTP(S) URL to a YAML config file\n\nWhen omitted, kasetto checks defaults in this order:\n1) $KASETTO_CONFIG env var\n2) ./kasetto.yaml\n3) source: key in $XDG_CONFIG_HOME/kasetto/config.yaml\n4) $XDG_CONFIG_HOME/kasetto/kasetto.yaml (or ~/.config/kasetto/kasetto.yaml)"
+        help = "config path or HTTP(S) URL; repeat to sync several configs",
+        long_help = "Configuration location. Supports:\n- local file path\n- HTTP(S) URL to a YAML config file\n\nWhen omitted, kasetto checks defaults in this order:\n1) $KASETTO_CONFIG env var\n2) ./kasetto.yaml\n3) source: key in $XDG_CONFIG_HOME/kasetto/config.yaml\n4) $XDG_CONFIG_HOME/kasetto/kasetto.yaml (or ~/.config/kasetto/kasetto.yaml)\n\nRepeat the flag, or pass several paths after it, to sync several configs in one run (for example your global config and a few projects). Each syncs as its own unit, in its own scope, with its own lock and cleanup. Every config loads before any syncs, and two that would share a lock are refused. A unit that fails is reported and the rest still sync; the run exits non-zero if any failed."
     )]
-    pub config: Option<String>,
+    pub config: Vec<String>,
     #[arg(long)]
     #[arg(help = "preview actions without changing files")]
     pub dry_run: bool,
@@ -603,6 +603,25 @@ mod tests {
             Some(Commands::Sync { sync }) => sync,
             _ => panic!("expected sync command"),
         }
+    }
+
+    #[test]
+    fn config_repeats_and_takes_several_paths_after_one_flag() {
+        let repeated = parse_sync(&[
+            "kasetto", "sync", "--config", "a.yaml", "--config", "b.yaml",
+        ]);
+        assert_eq!(repeated.config, vec!["a.yaml", "b.yaml"]);
+        let globbed = parse_sync(&[
+            "kasetto",
+            "sync",
+            "--config",
+            "a.yaml",
+            "b.yaml",
+            "--dry-run",
+        ]);
+        assert_eq!(globbed.config, vec!["a.yaml", "b.yaml"]);
+        assert!(globbed.dry_run);
+        assert!(parse_sync(&["kasetto", "sync"]).config.is_empty());
     }
 
     #[test]
