@@ -23,21 +23,36 @@ struct Preferences {
 /// 4. `$XDG_CONFIG_HOME/kasetto/kasetto.yaml` (global config)
 /// 5. `./kasetto.yaml` fallback
 pub(crate) fn default_config_path() -> String {
-    let env_var = std::env::var("KASETTO_CONFIG")
-        .ok()
-        .filter(|v| !v.is_empty());
-    let prefs_path = fsops::dirs_kasetto_config()
-        .ok()
-        .map(|d| d.join(PREFERENCES_FILENAME));
-    let local_exists = std::path::Path::new(DEFAULT_CONFIG_FILENAME).exists();
-    let global_path = fsops::dirs_kasetto_config()
-        .ok()
-        .map(|d| d.join(DEFAULT_GLOBAL_CONFIG_FILENAME));
+    let (env_var, prefs_path, global_path) = config_locations();
     resolve_config_path(
         env_var,
         prefs_path.as_deref(),
-        local_exists,
+        std::path::Path::new(DEFAULT_CONFIG_FILENAME).exists(),
         global_path.as_deref(),
+    )
+}
+
+/// The config the user named as their default, the one `--config` resolves to
+/// outside a folder holding `kasetto.yaml`: `$KASETTO_CONFIG`, the preferences
+/// `source:`, then the global config when it exists.
+pub(crate) fn designated_config_path() -> Option<String> {
+    let (env_var, prefs_path, global_path) = config_locations();
+    designated_config(env_var, prefs_path.as_deref(), global_path.as_deref())
+}
+
+fn config_locations() -> (
+    Option<String>,
+    Option<std::path::PathBuf>,
+    Option<std::path::PathBuf>,
+) {
+    let env_var = std::env::var("KASETTO_CONFIG")
+        .ok()
+        .filter(|v| !v.is_empty());
+    let config_dir = fsops::dirs_kasetto_config().ok();
+    (
+        env_var,
+        config_dir.as_ref().map(|d| d.join(PREFERENCES_FILENAME)),
+        config_dir.map(|d| d.join(DEFAULT_GLOBAL_CONFIG_FILENAME)),
     )
 }
 
@@ -47,12 +62,20 @@ fn resolve_config_path(
     local_exists: bool,
     global_path: Option<&std::path::Path>,
 ) -> String {
-    if let Some(v) = env_var {
-        return v;
-    }
-
-    if local_exists {
+    if env_var.is_none() && local_exists {
         return DEFAULT_CONFIG_FILENAME.to_string();
+    }
+    designated_config(env_var, prefs_path, global_path)
+        .unwrap_or_else(|| DEFAULT_CONFIG_FILENAME.to_string())
+}
+
+fn designated_config(
+    env_var: Option<String>,
+    prefs_path: Option<&std::path::Path>,
+    global_path: Option<&std::path::Path>,
+) -> Option<String> {
+    if env_var.is_some() {
+        return env_var;
     }
 
     if let Some(path) = prefs_path
@@ -60,16 +83,12 @@ fn resolve_config_path(
         && let Ok(prefs) = serde_yaml::from_str::<Preferences>(&text)
         && let Some(cfg) = prefs.source
     {
-        return cfg;
+        return Some(cfg);
     }
 
-    if let Some(global) = global_path
-        && global.exists()
-    {
-        return global.to_string_lossy().to_string();
-    }
-
-    DEFAULT_CONFIG_FILENAME.to_string()
+    global_path
+        .filter(|global| global.exists())
+        .map(|global| global.to_string_lossy().to_string())
 }
 
 #[cfg(test)]

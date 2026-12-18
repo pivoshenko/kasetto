@@ -25,7 +25,9 @@ use crate::commands::Outcome;
 use crate::error::Result;
 use crate::fsops::{load_config_any, now_unix, now_unix_str, resolve_destinations, scope_root};
 use crate::lock::{LockFile, load_lock, save_lock};
-use crate::model::{Action, Config, Report, Scope, State, Summary, resolve_scope};
+use crate::model::{
+    Action, Config, Report, Scope, State, Summary, resolve_scope, scope_defaults_to_global,
+};
 use crate::state::{RuntimeState, load_runtime_state, save_runtime_state};
 use crate::ui::{
     action_glyph, animations_enabled, pluralize, print_json, print_source_header,
@@ -200,12 +202,6 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
         emit_resolution_diag(&cfg_label, scope, &destinations, opts.plain);
     }
 
-    if !opts.dry_run {
-        for d in &destinations {
-            fs::create_dir_all(d)?;
-        }
-    }
-
     let secrets = crate::secrets::SecretContext::from_config(
         cfg.secrets.as_ref(),
         &cfg_dir,
@@ -213,7 +209,7 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
         opts.plain,
     )?;
 
-    let ctx = SyncContext {
+    let mut ctx = SyncContext {
         cfg: &cfg,
         cfg_dir: &cfg_dir,
         destinations: &destinations,
@@ -228,6 +224,21 @@ pub(crate) fn run(opts: &SyncOptions<'_>) -> Result<Outcome> {
         locked: opts.locked,
         secrets,
     };
+
+    if !opts.dry_run {
+        let designated = crate::designated_config_path();
+        if scope_defaults_to_global(
+            opts.config_path,
+            designated.as_deref(),
+            &cfg,
+            opts.scope_override,
+        ) {
+            refuse_default_scope_prune(&mut ctx, &cfg_label)?;
+        }
+        for d in &destinations {
+            fs::create_dir_all(d)?;
+        }
+    }
 
     let mut lock = load_lock(scope, &cfg_dir)?;
     let mut state = lock.state();
@@ -370,6 +381,48 @@ fn sync_assets(
         save_lock(lock, ctx.scope, ctx.cfg_dir)?;
     }
     synced
+}
+
+/// Refuse a sync whose global scope is only the default when it would remove
+/// anything. Every config without `scope:` shares the global lock, so a
+/// project's `kasetto.yaml` missing `scope: project` would otherwise uninstall
+/// what the global config put there. A dry run of the same sync decides it,
+/// before anything is written.
+fn refuse_default_scope_prune(ctx: &mut SyncContext<'_>, cfg_label: &str) -> Result<()> {
+    let (dry_run, animate) = (ctx.dry_run, ctx.animate);
+    (ctx.dry_run, ctx.animate) = (true, false);
+    let mut actions = Vec::new();
+    let planned = load_lock(ctx.scope, ctx.cfg_dir).and_then(|mut lock| {
+        let mut state = lock.state();
+        sync_assets(
+            ctx,
+            None,
+            &mut lock,
+            &mut state,
+            &mut RuntimeState::default(),
+            &mut Summary::default(),
+            &mut actions,
+        )
+    });
+    (ctx.dry_run, ctx.animate) = (dry_run, animate);
+    planned?;
+    let removed: Vec<String> = actions
+        .into_iter()
+        .filter(|a| a.status == "would_remove")
+        .filter_map(|a| a.skill)
+        .collect();
+    if removed.is_empty() {
+        return Ok(());
+    }
+    Err(crate::error::err(format!(
+        "{cfg_label} sets no `scope:`, so it syncs the global install, and this sync would \
+         remove {} {} there that it does not declare: {}. Add `scope: project` to the config \
+         to install into this project, or `scope: global` if it owns the global install, \
+         or pass `--project` or `--global`",
+        removed.len(),
+        pluralize(removed.len(), "item", "items"),
+        removed.join(", ")
+    )))
 }
 
 /// `-vv` (and higher) diagnostic header printed before the sync proper:
@@ -922,6 +975,57 @@ mod tests {
         assert!(project.join(".claude/skills/kept/SKILL.md").is_file());
         assert!(project.join(".claude/commands/tidy.md").is_file());
         assert_eq!(locked(&project), (1, 4));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_default_scope_sync_is_refused_only_when_it_would_remove_something() {
+        let root = crate::fsops::temp_dir("kasetto-sync-default-scope");
+        let (pack, project) = (root.join("pack"), root.join("project"));
+        for name in ["kept", "dropped"] {
+            fs::create_dir_all(pack.join(format!("skills/{name}"))).unwrap();
+            fs::write(pack.join(format!("skills/{name}/SKILL.md")), "# skill\n").unwrap();
+        }
+        fs::create_dir_all(&project).unwrap();
+        let config = project.join("kasetto.yaml");
+        let write_config = |skills: &str| {
+            let yaml = format!(
+                "scope: project\nagent: claude-code\nskills:\n  - source: {}\n    skills: {skills}\n",
+                pack.display()
+            );
+            fs::write(&config, yaml).unwrap();
+        };
+        write_config("[kept, dropped]");
+        run_for_test(&config, false, false).unwrap();
+
+        let refuse = || {
+            let (cfg, cfg_dir, label) = load_config_any(&config.to_string_lossy()).unwrap();
+            let destinations = resolve_destinations(&cfg_dir, &cfg, Scope::Project).unwrap();
+            let mut ctx = SyncContext {
+                cfg: &cfg,
+                cfg_dir: &cfg_dir,
+                destinations: &destinations,
+                scope_root: cfg_dir.clone(),
+                scope: Scope::Project,
+                dry_run: false,
+                animate: false,
+                plain: true,
+                update: false,
+                update_only: Vec::new(),
+                update_local: false,
+                locked: false,
+                secrets: crate::secrets::SecretContext::empty(),
+            };
+            let refused = refuse_default_scope_prune(&mut ctx, &label);
+            assert!(!ctx.dry_run, "the preflight restores the real run");
+            refused.map_err(|e| e.to_string())
+        };
+        assert_eq!(refuse(), Ok(()));
+        write_config("[kept]");
+        let error = refuse().unwrap_err();
+        assert!(error.contains("remove 1 item there"), "{error}");
+        assert!(error.contains(": dropped."), "{error}");
+        assert!(project.join(".claude/skills/dropped/SKILL.md").is_file());
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -153,6 +153,28 @@ pub(crate) fn resolve_scope(
     Ok(cfg.resolved_scope())
 }
 
+/// `true` when a sync of `config_path` lands in global scope only by default:
+/// no `--global`/`--project`, no `scope:` in the config, and a local file that
+/// is not `designated`, the default config the user named
+/// ([`crate::designated_config_path`]). That is typically a project's own
+/// `kasetto.yaml` missing `scope: project`, which shares the global lock with
+/// the global config.
+pub(crate) fn scope_defaults_to_global(
+    config_path: &str,
+    designated: Option<&str>,
+    cfg: &Config,
+    cli_override: Option<Scope>,
+) -> bool {
+    if cli_override.is_some() || cfg.scope.is_some() || config_path.contains("://") {
+        return false;
+    }
+    let same_file = |a: &str, b: &str| match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    !designated.is_some_and(|d| same_file(config_path, d))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,6 +341,37 @@ mod tests {
         assert_eq!(valid_scope.unwrap(), Scope::Project);
         let error = broken_scope.unwrap_err().to_string();
         assert!(error.contains("failed to parse config"), "{error}");
+    }
+
+    #[test]
+    fn only_a_scopeless_local_config_other_than_the_designated_one_defaults_to_global() {
+        let dir = crate::fsops::temp_dir("kasetto-scope-default");
+        std::fs::create_dir_all(dir.join("project")).unwrap();
+        let global = dir.join("global.yaml");
+        let project = dir.join("project/kasetto.yaml");
+        std::fs::write(&global, "skills: []\n").unwrap();
+        std::fs::write(&project, "skills: []\n").unwrap();
+        let (global, project) = (global.to_str().unwrap(), project.to_str().unwrap());
+        let scopeless: Config = serde_yaml::from_str("skills: []\n").unwrap();
+        let scoped: Config = serde_yaml::from_str("scope: global\nskills: []\n").unwrap();
+        let defaults = scope_defaults_to_global;
+
+        assert!(defaults(project, Some(global), &scopeless, None));
+        assert!(defaults(project, None, &scopeless, None));
+        assert!(!defaults(global, Some(global), &scopeless, None));
+        // Another spelling of the designated file is the same file
+        let dotted = format!("{}/./global.yaml", dir.display());
+        assert!(!defaults(&dotted, Some(global), &scopeless, None));
+        assert!(!defaults(project, Some(global), &scoped, None));
+        assert!(!defaults(
+            project,
+            Some(global),
+            &scopeless,
+            Some(Scope::Global)
+        ));
+        let remote = "https://example.com/team.yaml";
+        assert!(!defaults(remote, Some(global), &scopeless, None));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
