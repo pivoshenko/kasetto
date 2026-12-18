@@ -121,7 +121,9 @@ Plugins go through `lock_entries` too, over the entries the lock keeps and never
 prunes keys by it): a new plugin entry claims no settings file, and a moved hash is cleared only on a
 Codex install, the one plugin install a sync runs.
 
-**Sources and caching.** `source/` fetches and extracts a repo tarball for a given ref. `source/hosts.rs`
+**Sources and caching.** `source/` fetches and extracts a repo tarball for a given ref. A local source
+whose folder is missing is an error in `materialize_source`, never an empty selection: every leg turns it into a
+`source_error`, which holds back the stale passes, so a `"*"` entry cannot prune what the folder installed. `source/hosts.rs`
 classifies hosts for the URL layout only, and `source/auth.rs` decides credentials from the final fetch URL alone:
 a token goes only to its provider's exact public hosts or a host listed in `KASETTO_GITHUB_HOSTS`,
 `KASETTO_GITLAB_HOSTS` or `KASETTO_GITEA_HOSTS`, never over `http://`, and `UrlRequestAuth::get` follows
