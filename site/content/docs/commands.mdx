@@ -331,7 +331,7 @@ Removes everything Kasetto installed in the scope: skills, commands, subagents, 
 
 For plugins, `clean` removes only the `enabledPlugins` keys and marketplace entries Kasetto wrote, and `--json` lists them in `plugins_removed`. In Codex, it uninstalls the plugins Kasetto installed. See [Plugins](/docs/plugins#pruning-and-clean).
 
-For instructions, `clean` also checks the shared instruction file of every agent in the scope, such as `CLAUDE.md` and `AGENTS.md`. It removes a Kasetto block left there under an old id, such as one a moved source left behind, when the lock has an instruction of the same name. The report lists those under `untracked blocks`, and `--json` counts them in `instructions_removed`. Blocks under names the lock does not have, and examples inside fenced code blocks, stay. When the lock is already empty, `clean` removes no such block, and `kst doctor` still reports it.
+For instructions, `clean` also checks the shared instruction file of every agent in the scope, such as `CLAUDE.md` and `AGENTS.md`. It removes a Kasetto block left there under an old id, such as one a moved source left behind, when the lock has an instruction of the same name. The report lists those under `untracked blocks`, and `--json` counts them in `instructions_removed`. Blocks under names the lock does not have, and examples in fenced, indented or inline code, stay. When the lock is already empty, `clean` removes no such block, and `kst doctor` still reports it.
 
 ```bash
 kst clean [OPTIONS]

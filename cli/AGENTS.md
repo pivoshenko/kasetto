@@ -155,9 +155,9 @@ line existed is re-read once to be checked, except under `--locked`. The block i
 so a source that moves leaves its old block under an id no lock entry owns: sync strips such blocks
 from every aggregate file it writes or the lock names, and `clean` from every aggregate file of the scope
 (`instructions::prune_unowned_blocks`). Only a block whose name the lock owns is stripped, so a user's
-pasted example or another lock's block survives, and `transform::scan_managed_blocks` skips markers in
-fenced code. Under `--locked` a remote source whose block is behind the lock fails, since rewriting it
-needs a fetch. `secrets/` resolves `${kst_...}` and tagged `${kst:<source>:<ref>}` placeholders
+pasted example or another lock's block survives, and `transform::scan_managed_blocks` counts a marker
+only alone on its own line, outside fenced code. Under `--locked` a remote source whose block is behind
+the lock fails, since rewriting it needs a fetch. `secrets/` resolves `${kst_...}` and tagged `${kst:<source>:<ref>}` placeholders
 at sync time from env vars, a `credentials.yaml`, or an external secret manager, by shelling out to the
 user's existing CLI session. A pack from a remote source resolves only the references its `mcps[]` entry
 lists under `secrets:` (`secrets::unlisted_refs`, exact match); `commands/sync/mcps.rs::pending_from_file`

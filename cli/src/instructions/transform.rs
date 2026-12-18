@@ -125,16 +125,15 @@ pub(crate) struct ScannedBlock {
 /// the lock no longer tracks) without ever inspecting user-authored prose.
 ///
 /// Only ids matching the shape [`block_id`] emits (`<name>-<8 lowercase hex>`)
-/// count. Markers inside a fenced code block are a user's example, not a
-/// block. The scan resumes after each block's END, so a marker or a fence
+/// count, and only a marker alone on its own line, as kasetto writes it.
+/// Markers in inline code, in an indented code block or inside a fenced code
+/// block are a user's example, not a block. The scan resumes after each block's END, so a marker or a fence
 /// inside a block's body never counts or hides a later block.
 pub(crate) fn scan_managed_blocks(text: &str) -> Vec<ScannedBlock> {
-    const PREFIX: &str = "<!-- kasetto:instruction:";
-    const CLOSE: &str = " -->";
     let mut out = Vec::new();
     let mut fence: Option<(u8, usize)> = None;
     let mut pos = 0;
-    'lines: while pos < text.len() {
+    while pos < text.len() {
         let line_end = text[pos..].find('\n').map_or(text.len(), |n| pos + n + 1);
         let line = &text[pos..line_end];
         if let Some((ch, len)) = fence {
@@ -151,29 +150,17 @@ pub(crate) fn scan_managed_blocks(text: &str) -> Vec<ScannedBlock> {
             pos = line_end;
             continue;
         }
-        let mut at = pos;
-        while let Some(i) = text[at..line_end].find(PREFIX) {
-            let marker = at + i;
-            let after = marker + PREFIX.len();
-            let Some(j) = text[after..line_end].find(CLOSE) else {
-                break;
-            };
-            at = after + j + CLOSE.len();
-            let Some(id) = text[after..after + j].strip_suffix(" START") else {
-                continue;
-            };
-            if !looks_like_block_id(id) {
-                continue;
-            }
+        if let Some((marker, id)) = start_marker(text, pos, line_end) {
             let (_, end) = markers(id);
-            let Some(e) = text[at..].find(&end) else {
+            let Some(e) = find_marker_line(text, line_end, &end) else {
                 out.push(ScannedBlock {
                     id: id.to_string(),
                     span: None,
                 });
+                pos = line_end;
                 continue;
             };
-            let block_end = at + e + end.len();
+            let block_end = e + end.len();
             out.push(ScannedBlock {
                 id: id.to_string(),
                 span: Some(marker..block_end),
@@ -181,11 +168,46 @@ pub(crate) fn scan_managed_blocks(text: &str) -> Vec<ScannedBlock> {
             pos = text[block_end..]
                 .find('\n')
                 .map_or(text.len(), |n| block_end + n + 1);
-            continue 'lines;
+            continue;
         }
         pos = line_end;
     }
     out
+}
+
+/// The start offset and block id of the START marker on `text[pos..line_end]`,
+/// when that line holds nothing else and is indented at most three spaces, as
+/// kasetto writes it. A marker in inline code, after other text, or in an
+/// indented code block is the user's prose and never a block.
+fn start_marker(text: &str, pos: usize, line_end: usize) -> Option<(usize, &str)> {
+    let (indent, marker) = marker_line(&text[pos..line_end])?;
+    let id = marker
+        .strip_prefix("<!-- kasetto:instruction:")?
+        .strip_suffix(" START -->")?;
+    looks_like_block_id(id).then_some((pos + indent, id))
+}
+
+/// The offset of the first line at or after `from` that holds exactly
+/// `marker`, under the same rule as [`start_marker`].
+fn find_marker_line(text: &str, mut from: usize, marker: &str) -> Option<usize> {
+    while from < text.len() {
+        let line_end = text[from..].find('\n').map_or(text.len(), |n| from + n + 1);
+        if let Some((indent, found)) = marker_line(&text[from..line_end])
+            && found == marker
+        {
+            return Some(from + indent);
+        }
+        from = line_end;
+    }
+    None
+}
+
+/// The indent and trimmed text of `line` when it is indented at most three
+/// spaces; four or more make it an indented code block.
+fn marker_line(line: &str) -> Option<(usize, &str)> {
+    let trimmed = line.trim_start_matches(' ');
+    let indent = line.len() - trimmed.len();
+    (indent <= 3).then_some((indent, trimmed.trim_end()))
 }
 
 /// The id of every complete top-level block [`scan_managed_blocks`] finds.

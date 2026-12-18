@@ -1255,6 +1255,39 @@ mod tests {
     }
 
     #[test]
+    fn markers_quoted_in_inline_or_indented_code_survive_sync() {
+        let src = temp_dir("kasetto-instr-inline-src");
+        write(&src.join("instructions/style.md"), "## Style\n\nbody\n");
+        let project = temp_dir("kasetto-instr-inline-project");
+        let mine = "# Mine\n\n\
+            A block opens with `<!-- kasetto:instruction:style-deadbeef START -->`, my\n\
+            important paragraph sits here, and it closes with\n\
+            `<!-- kasetto:instruction:style-deadbeef END -->`.\n\n    \
+            <!-- kasetto:instruction:style-cafef00d START -->\n    \
+            indented code example\n    \
+            <!-- kasetto:instruction:style-cafef00d END -->\n";
+        write(&project.join("CLAUDE.md"), mine);
+        let cfg = base_cfg(
+            &src,
+            vec![Agent::ClaudeCode],
+            InstructionsField::Wildcard("*".into()),
+        );
+        let mut lock = LockFile::default();
+        for _ in 0..2 {
+            let summary = claude_sync(&cfg, &project, &mut lock);
+            assert_eq!(summary.removed, 0);
+            assert!(
+                fs::read_to_string(project.join("CLAUDE.md"))
+                    .unwrap()
+                    .starts_with(mine)
+            );
+        }
+
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
     fn stripping_an_orphan_keeps_a_fenced_copy_of_it() {
         let old_src = temp_dir("kasetto-instr-fenced-copy-old");
         write(
