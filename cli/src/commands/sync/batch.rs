@@ -15,10 +15,11 @@ use super::{SyncOptions, Unit, check_flags, finish, load_unit, print_synced, syn
 
 /// Sync every config in `configs`, in order.
 ///
-/// All configs load and validate before any of them syncs, so a typo or a
-/// conflict changes nothing. Then a unit that fails is reported and the rest
-/// still run; it keeps the lock it started with, so its stale cleanup never
-/// runs and nothing it owns is pruned. The run fails if any unit did.
+/// All configs load, and resolve their scope, lock and destinations, before
+/// any of them syncs, so a typo, a config with no agent, or a shared lock
+/// changes nothing. Then a unit that fails is reported and the rest still
+/// run, and the run fails if any unit did. A failed unit's own files may
+/// already have changed: see [`sync_unit`] for what its lock then holds.
 pub(crate) fn run(configs: &[String], opts: &SyncOptions<'_>) -> Result<Outcome> {
     check_flags(opts)?;
     if opts.scope_override.is_some() {
@@ -28,7 +29,35 @@ pub(crate) fn run(configs: &[String], opts: &SyncOptions<'_>) -> Result<Outcome>
         ));
     }
     let units = load_units(configs)?;
+    let tally = sync_units(&units, opts)?;
 
+    if opts.as_json {
+        print_json(&tally.json)?;
+    } else if tally.failed > 0 {
+        crate::ui::eprint_error(
+            &format!(
+                "{} of {} {} failed",
+                tally.failed,
+                units.len(),
+                pluralize(units.len(), "config", "configs")
+            ),
+            opts.plain || !crate::ui::color_stderr_enabled(),
+        );
+    }
+    Ok(tally.outcome)
+}
+
+/// What a batch did, before the closing line or the JSON array is printed.
+struct Tally {
+    outcome: Outcome,
+    failed: usize,
+    /// One entry per unit under `--json`: its report, or `{config, error}`.
+    json: Vec<serde_json::Value>,
+}
+
+/// Sync each unit and keep going past one that fails, whether it errors or
+/// finishes with broken, failed or gate-failed assets.
+fn sync_units(units: &[Unit], opts: &SyncOptions<'_>) -> Result<Tally> {
     let mut outcome = Outcome::Success;
     let mut failed = 0usize;
     let mut json = Vec::new();
@@ -62,20 +91,11 @@ pub(crate) fn run(configs: &[String], opts: &SyncOptions<'_>) -> Result<Outcome>
             }
         }
     }
-
-    if opts.as_json {
-        print_json(&json)?;
-    } else if failed > 0 {
-        crate::ui::eprint_error(
-            &format!(
-                "{failed} of {} {} failed",
-                units.len(),
-                pluralize(units.len(), "config", "configs")
-            ),
-            opts.plain || !crate::ui::color_stderr_enabled(),
-        );
-    }
-    Ok(outcome)
+    Ok(Tally {
+        outcome,
+        failed,
+        json,
+    })
 }
 
 /// Load every config and check that no two share a lock. A shared lock is
@@ -209,6 +229,24 @@ mod tests {
     }
 
     #[test]
+    fn a_config_with_no_agent_and_no_destination_fails_the_whole_run_up_front() {
+        let root = temp_dir("kasetto-batch-agentless");
+        let a = write_config(&root.join("a"), "project");
+        let bad = root.join("bad");
+        fs::create_dir_all(&bad).unwrap();
+        fs::write(bad.join("kasetto.yaml"), "scope: project\nskills: []\n").unwrap();
+
+        let msg = load_units(&[a, bad.join("kasetto.yaml").to_string_lossy().into_owned()])
+            .err()
+            .unwrap()
+            .to_string();
+
+        assert!(msg.contains("must define either destination"), "{msg}");
+        assert!(msg.contains("bad"), "the failing config is named: {msg}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn the_same_project_listed_twice_is_refused() {
         let root = temp_dir("kasetto-batch-dup");
         let a = write_config(&root.join("a"), "project");
@@ -236,6 +274,91 @@ mod tests {
 
         assert!(msg.contains("config not found"), "{msg}");
         assert!(!root.join("nope").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A dry run, so neither a lock nor the runtime state under the
+    /// process-global cache dir is written while tests run in parallel.
+    fn dry_json_opts() -> SyncOptions<'static> {
+        SyncOptions {
+            config_path: "",
+            dry_run: true,
+            quiet: true,
+            as_json: true,
+            plain: true,
+            verbose: 0,
+            scope_override: None,
+            update: false,
+            update_only: Vec::new(),
+            update_local: false,
+            locked: false,
+            allow_missing_secrets: false,
+            audit: None,
+            no_audit: true,
+            fail_on_unverified: false,
+        }
+    }
+
+    fn project_config(dir: &std::path::Path, body: &str) -> String {
+        fs::create_dir_all(dir).unwrap();
+        let path = dir.join("kasetto.yaml");
+        fs::write(
+            &path,
+            format!("scope: project\nagent:\n  - claude-code\n{body}"),
+        )
+        .unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn the_batch_keeps_going_past_an_erroring_and_a_broken_unit() {
+        let root = temp_dir("kasetto-batch-loop");
+        let pack = root.join("pack");
+        fs::create_dir_all(pack.join("skills/hello")).unwrap();
+        fs::write(
+            pack.join("skills/hello/SKILL.md"),
+            "---\nname: hello\ndescription: d\n---\nhi\n",
+        )
+        .unwrap();
+        // The secrets file is read at sync time, not at load, so this unit
+        // passes preflight and errors inside `sync_unit`
+        let erroring = project_config(
+            &root.join("err"),
+            "secrets:\n  files: [creds.yaml]\nskills: []\n",
+        );
+        fs::write(root.join("err/creds.yaml"), "a: [unclosed\n").unwrap();
+        let broken = project_config(
+            &root.join("broken"),
+            &format!(
+                "skills:\n  - source: {}\n    skills: [missing]\n",
+                pack.display()
+            ),
+        );
+        let good = project_config(
+            &root.join("good"),
+            &format!(
+                "skills:\n  - source: {}\n    skills: [hello]\n",
+                pack.display()
+            ),
+        );
+        let units = load_units(&[erroring, broken, good]).unwrap();
+
+        let tally = sync_units(&units, &dry_json_opts()).unwrap();
+
+        assert_eq!(tally.outcome, Outcome::Failure);
+        assert_eq!(tally.failed, 2);
+        assert_eq!(tally.json.len(), 3);
+        assert_eq!(tally.json[0]["config"], units[0].label.as_str());
+        let error = tally.json[0]["error"].as_str().unwrap();
+        assert!(error.contains("invalid credentials YAML"), "{error}");
+        assert_eq!(tally.json[1]["summary"]["broken"], 1);
+        assert_eq!(tally.json[2]["config"], units[2].label.as_str());
+        assert_eq!(tally.json[2]["summary"]["broken"], 0);
+        assert!(tally.json[2].get("error").is_none());
+        for unit in ["err", "broken", "good"] {
+            assert!(!root.join(unit).join("kasetto.lock").exists());
+            assert!(!root.join(unit).join(".claude").exists());
+        }
         let _ = fs::remove_dir_all(&root);
     }
 
