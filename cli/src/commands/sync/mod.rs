@@ -677,7 +677,11 @@ pub(super) fn locked_drift(
 /// real user cache dir. Returns the summary and every action. A test config
 /// keeps to project scope, where no plugin target runs `codex`.
 #[cfg(test)]
-pub(crate) fn run_for_test(config: &Path, locked: bool) -> Result<(Summary, Vec<Action>)> {
+pub(crate) fn run_for_test(
+    config: &Path,
+    locked: bool,
+    update_local: bool,
+) -> Result<(Summary, Vec<Action>)> {
     let (cfg, cfg_dir, _) = load_config_any(&config.to_string_lossy())?;
     let scope = resolve_scope(None, Some(&cfg))?;
     let destinations = resolve_destinations(&cfg_dir, &cfg, scope)?;
@@ -692,7 +696,7 @@ pub(crate) fn run_for_test(config: &Path, locked: bool) -> Result<(Summary, Vec<
         plain: true,
         update: false,
         update_only: Vec::new(),
-        update_local: false,
+        update_local,
         locked,
         secrets: crate::secrets::SecretContext::empty(),
     };
@@ -858,15 +862,66 @@ mod tests {
         .unwrap();
         fs::write(project.join(".mcp.json"), "{ not json").unwrap();
 
-        assert!(run_for_test(&config, false).is_err());
+        assert!(run_for_test(&config, false, false).is_err());
         let installed = project.join(".claude/skills/kept");
         assert!(installed.join("SKILL.md").is_file());
 
         fs::write(project.join(".mcp.json"), "{}").unwrap();
         fs::write(&config, format!("{head}{mcps}")).unwrap();
-        let (summary, actions) = run_for_test(&config, false).unwrap();
+        let (summary, actions) = run_for_test(&config, false, false).unwrap();
         assert_eq!(summary.removed, 1, "{actions:?}");
         assert!(!installed.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_vanished_local_source_keeps_what_it_installed() {
+        let root = crate::fsops::temp_dir("kasetto-sync-vanished-source");
+        let (pack, project) = (root.join("pack"), root.join("project"));
+        for (file, body) in [
+            ("skills/kept/SKILL.md", "# kept\n"),
+            ("commands/tidy.md", "---\ndescription: tidy\n---\ntidy\n"),
+            (
+                "agents/reviewer.md",
+                "---\nname: reviewer\ndescription: reviews\n---\nreview\n",
+            ),
+            (
+                "instructions/style.md",
+                "---\ndescription: style\n---\nstyle\n",
+            ),
+            (
+                "mcps/echo.json",
+                r#"{"mcpServers": {"echo": {"command": "echo"}}}"#,
+            ),
+        ] {
+            let path = pack.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, body).unwrap();
+        }
+        fs::create_dir_all(&project).unwrap();
+        let config = project.join("kasetto.yaml");
+        let mut yaml = "scope: project\nagent: claude-code\n".to_string();
+        for kind in ["skills", "commands", "agents", "instructions", "mcps"] {
+            yaml.push_str(&format!(
+                "{kind}:\n  - source: {}\n    {kind}: \"*\"\n",
+                pack.display()
+            ));
+        }
+        fs::write(&config, yaml).unwrap();
+        let (summary, actions) = run_for_test(&config, false, false).unwrap();
+        assert_eq!(summary.installed, 5, "{actions:?}");
+        let locked = |project: &Path| {
+            let lock = load_lock(Scope::Project, project).unwrap();
+            (lock.skills.len(), lock.assets.len())
+        };
+        assert_eq!(locked(&project), (1, 4));
+
+        fs::rename(&pack, root.join("moved")).unwrap();
+        let (summary, actions) = run_for_test(&config, false, true).unwrap();
+        assert_eq!((summary.removed, summary.failed), (0, 5), "{actions:?}");
+        assert!(project.join(".claude/skills/kept/SKILL.md").is_file());
+        assert!(project.join(".claude/commands/tidy.md").is_file());
+        assert_eq!(locked(&project), (1, 4));
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -172,6 +172,17 @@ pub(crate) fn materialize_source(
         })
     } else {
         let root = resolve_path(cfg_dir, &src.source);
+        // `discover` finds nothing in a missing folder, and an empty selection
+        // would prune everything this source installed earlier
+        if !root.exists() {
+            return Err(err(format!("local source not found: {}", root.display())));
+        }
+        if !root.is_dir() {
+            return Err(err(format!(
+                "local source is not a directory: {}",
+                root.display()
+            )));
+        }
         let source_root = resolve_source_root(&root, src.sub_dir.as_deref())?;
         let available = discover(&source_root)?;
         Ok(MaterializedSource {

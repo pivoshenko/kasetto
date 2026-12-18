@@ -803,7 +803,7 @@ agents:
     fn sync_locked_keeps_lock(project: &Path, config: &Path, label: &str) {
         let lock_path = project.join("kasetto.lock");
         let before = fs::read_to_string(&lock_path).unwrap();
-        let (summary, actions) = crate::commands::sync::run_for_test(config, true).unwrap();
+        let (summary, actions) = crate::commands::sync::run_for_test(config, true, false).unwrap();
         assert_eq!(
             (summary.failed, summary.broken),
             (0, 0),
@@ -816,12 +816,12 @@ agents:
     fn lock_repins_an_edited_local_source_of_every_kind() {
         for kind in &KINDS {
             let (project, pack, config) = project_with(kind, true);
-            let (summary, _) = crate::commands::sync::run_for_test(&config, false).unwrap();
+            let (summary, _) = crate::commands::sync::run_for_test(&config, false, false).unwrap();
             assert_eq!(summary.installed, 1, "{}", kind.section);
             assert_eq!(lock_with(&config, true, &[]), Outcome::Success);
 
             kind.write_source(&pack, "v2");
-            let (refused, _) = crate::commands::sync::run_for_test(&config, true).unwrap();
+            let (refused, _) = crate::commands::sync::run_for_test(&config, true, false).unwrap();
             assert_eq!(refused.failed, 1, "{}", kind.section);
             assert_eq!(
                 lock_with(&config, true, &[]),
@@ -832,7 +832,8 @@ agents:
 
             assert_eq!(lock_with(&config, false, &[]), Outcome::Success);
             assert_eq!(lock_with(&config, true, &[]), Outcome::Success);
-            let (summary, actions) = crate::commands::sync::run_for_test(&config, true).unwrap();
+            let (summary, actions) =
+                crate::commands::sync::run_for_test(&config, true, false).unwrap();
             assert_eq!(
                 (summary.updated, summary.failed, summary.broken),
                 (1, 0, 0),
@@ -860,11 +861,11 @@ agents:
             .unwrap();
         };
         write_pack(r#""kept":{"command":"a"},"gone":{"command":"b"}"#);
-        crate::commands::sync::run_for_test(&config, false).unwrap();
+        crate::commands::sync::run_for_test(&config, false, false).unwrap();
 
         write_pack(r#""kept":{"command":"a"}"#);
         assert_eq!(lock_with(&config, false, &[]), Outcome::Success);
-        let (summary, _) = crate::commands::sync::run_for_test(&config, true).unwrap();
+        let (summary, _) = crate::commands::sync::run_for_test(&config, true, false).unwrap();
         assert_eq!((summary.failed, summary.removed), (0, 1));
         let servers = fs::read_to_string(project.join(kind.installed)).unwrap();
         assert!(
@@ -1142,12 +1143,12 @@ agents:
     #[test]
     fn lock_repins_an_edited_local_plugin() {
         let (project, pack, config) = project_with_plugin(true);
-        let (summary, _) = crate::commands::sync::run_for_test(&config, false).unwrap();
+        let (summary, _) = crate::commands::sync::run_for_test(&config, false, false).unwrap();
         assert_eq!(summary.installed, 1);
         let recorded = plugin_entry(&project);
 
         write_marketplace(&pack, "v2");
-        let (refused, _) = crate::commands::sync::run_for_test(&config, true).unwrap();
+        let (refused, _) = crate::commands::sync::run_for_test(&config, true, false).unwrap();
         assert_eq!(refused.failed, 1);
         assert_eq!(lock_with(&config, true, &[]), Outcome::Failure);
         // `--upgrade-package` names a plugin without its marketplace
@@ -1175,7 +1176,7 @@ agents:
         assert!(!pinned.hash.is_empty());
         assert_eq!(pinned.destination, "");
 
-        let (summary, actions) = crate::commands::sync::run_for_test(&config, true).unwrap();
+        let (summary, actions) = crate::commands::sync::run_for_test(&config, true, false).unwrap();
         assert_eq!((summary.failed, summary.broken), (0, 0), "{actions:?}");
         assert_eq!(enabled(&project), Some(serde_json::Value::Bool(true)));
         // The sync records the settings file it set the key in, and nothing else
@@ -1200,7 +1201,7 @@ agents:
         )
         .unwrap();
 
-        let (summary, _) = crate::commands::sync::run_for_test(&config, true).unwrap();
+        let (summary, _) = crate::commands::sync::run_for_test(&config, true, false).unwrap();
         assert_eq!(summary.broken, 1);
         assert_eq!(enabled(&project), Some(serde_json::Value::Bool(false)));
         fs::remove_dir_all(project).unwrap();
