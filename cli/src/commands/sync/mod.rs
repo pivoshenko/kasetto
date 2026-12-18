@@ -208,8 +208,8 @@ fn check_flags(opts: &SyncOptions<'_>) -> Result<()> {
     Ok(())
 }
 
-/// One config ready to sync: loaded, with its scope resolved. Its lock file,
-/// destinations and stale cleanup all follow from `scope` and `cfg_dir`.
+/// One config ready to sync: loaded, with its scope and destinations resolved.
+/// Its lock file and stale cleanup follow from `scope` and `cfg_dir`.
 pub(super) struct Unit {
     cfg: Config,
     cfg_dir: PathBuf,
@@ -218,6 +218,7 @@ pub(super) struct Unit {
     /// Global only because the config sets no `scope:`, so a sync that would
     /// prune the global install is refused (`refuse_default_scope_prune`).
     defaults_to_global: bool,
+    destinations: Vec<PathBuf>,
 }
 
 impl Unit {
@@ -228,18 +229,25 @@ impl Unit {
     }
 }
 
+/// Load a config and resolve everything about it that needs no install, so a
+/// config that cannot sync at all fails here, before a batch touches any unit.
 pub(super) fn load_unit(config_path: &str, scope_override: Option<Scope>) -> Result<Unit> {
     let (cfg, cfg_dir, label) = load_config_any(config_path)?;
     let scope = resolve_scope(scope_override, Some(&cfg))?;
     let designated = crate::designated_config_path();
     let defaults_to_global =
         scope_defaults_to_global(config_path, designated.as_deref(), &cfg, scope_override);
+    // Named because in a batch this aborts the run, and the bare message does
+    // not say which of the configs lacks an agent
+    let destinations = resolve_destinations(&cfg_dir, &cfg, scope)
+        .map_err(|e| crate::error::err(format!("{label}: {e}")))?;
     Ok(Unit {
         cfg,
         cfg_dir,
         label,
         scope,
         defaults_to_global,
+        destinations,
     })
 }
 
@@ -251,16 +259,18 @@ pub(super) struct Synced {
 }
 
 /// Install, update and prune one unit's assets and save its lock and runtime
-/// state. An `Err` returns before the lock is saved, so a unit that fails
-/// midway keeps the lock it started with.
+/// state. The lock is saved whenever this returns `Ok`, broken or failed
+/// assets included, as a single sync does. An `Err` returns before the save,
+/// but the legs that ran before it may already have installed or pruned
+/// files, so the lock can then lag behind the disk until the next sync.
 pub(super) fn sync_unit(unit: &Unit, opts: &SyncOptions<'_>, started: Instant) -> Result<Synced> {
     let animate = animations_enabled(opts.quiet, opts.as_json, opts.plain);
     let (cfg, cfg_dir, scope) = (&unit.cfg, &unit.cfg_dir, unit.scope);
-    let destinations = resolve_destinations(cfg_dir, cfg, scope)?;
+    let destinations = &unit.destinations;
     let destination = destinations[0].clone();
 
     if opts.verbose >= 2 && !opts.quiet && !opts.as_json {
-        emit_resolution_diag(&unit.label, scope, &destinations, opts.plain);
+        emit_resolution_diag(&unit.label, scope, destinations, opts.plain);
     }
 
     let secrets = crate::secrets::SecretContext::from_config(
@@ -273,7 +283,7 @@ pub(super) fn sync_unit(unit: &Unit, opts: &SyncOptions<'_>, started: Instant) -
     let mut ctx = SyncContext {
         cfg,
         cfg_dir,
-        destinations: &destinations,
+        destinations,
         scope_root: scope_root(scope, cfg_dir)?,
         scope,
         dry_run: opts.dry_run,
@@ -290,7 +300,7 @@ pub(super) fn sync_unit(unit: &Unit, opts: &SyncOptions<'_>, started: Instant) -
         if unit.defaults_to_global {
             refuse_default_scope_prune(&mut ctx, &unit.label)?;
         }
-        for d in &destinations {
+        for d in destinations {
             fs::create_dir_all(d)?;
         }
     }
