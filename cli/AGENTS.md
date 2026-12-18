@@ -110,7 +110,9 @@ before deserialization: scalars replace, asset lists merge by identity tuple. Se
 go to `commands/sync/batch.rs`, which loads every config first, refuses two that resolve to one lock
 (each sync prunes what its lock holds and its config lacks, so they would uninstall each other), then
 syncs each as an independent unit and keeps going past one that fails while syncing (a load failure stops
-the run before anything changes). Kasetto deliberately stores no
+the run before anything changes). `sync_unit` runs both protections for every unit, single or batched:
+`sync_assets` and the default-scope refusal, the latter keyed on each unit's own config path in `load_unit`.
+Kasetto deliberately stores no
 list of projects; the list lives on the command line.
 
 **Lock file and runtime state.** Deliberately two files: `kasetto.lock` (`lock.rs`) is the committed,

@@ -18,8 +18,9 @@ use super::{SyncOptions, Unit, check_flags, finish, load_unit, print_synced, syn
 /// All configs load, and resolve their scope, lock and destinations, before
 /// any of them syncs, so a typo, a config with no agent, or a shared lock
 /// changes nothing. Then a unit that fails is reported and the rest still
-/// run, and the run fails if any unit did. A failed unit's own files may
-/// already have changed: see [`sync_unit`] for what its lock then holds.
+/// run, and the run fails if any unit did. Each unit gets the protections of
+/// a single sync, so a failed unit's lock still matches its files: see
+/// [`sync_unit`].
 pub(crate) fn run(configs: &[String], opts: &SyncOptions<'_>) -> Result<Outcome> {
     check_flags(opts)?;
     if opts.scope_override.is_some() {
