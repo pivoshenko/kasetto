@@ -264,9 +264,11 @@ pub(super) struct Synced {
 
 /// Install, update and prune one unit's assets and save its lock and runtime
 /// state. The lock is saved whenever this returns `Ok`, broken or failed
-/// assets included, as a single sync does. An `Err` returns before the save,
-/// but the legs that ran before it may already have installed or pruned
-/// files, so the lock can then lag behind the disk until the next sync.
+/// assets included. An `Err` from an asset leg or the audit gate saves the
+/// lock first (`sync_assets`), so it records what the earlier legs installed
+/// or pruned. An `Err` before the legs, such as an unreadable secrets file or
+/// a refused default-scope prune, writes nothing. Runtime state is saved only
+/// on `Ok`.
 pub(super) fn sync_unit(unit: &Unit, opts: &SyncOptions<'_>, started: Instant) -> Result<Synced> {
     let animate = animations_enabled(opts.quiet, opts.as_json, opts.plain);
     let (cfg, cfg_dir, scope) = (&unit.cfg, &unit.cfg_dir, unit.scope);
