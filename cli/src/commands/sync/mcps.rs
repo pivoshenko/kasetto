@@ -977,7 +977,7 @@ fn apply_pending(
                     .collect()
             })
             .unwrap_or_default();
-        let result: Result<()> = with_spinner_transient(ctx.animate, ctx.plain, &label, || {
+        with_spinner_transient(ctx.animate, ctx.plain, &label, || {
             let status = if !p.is_new {
                 if ctx.dry_run {
                     "would_update"
@@ -1044,23 +1044,7 @@ fn apply_pending(
                 });
             }
             Ok(())
-        });
-        if let Err(error) = result {
-            // Let sync save ownership for earlier Grok writes in this run.
-            if !mcp_settings_list
-                .iter()
-                .any(|target| target.format == McpSettingsFormat::GrokToml)
-            {
-                return Err(error);
-            }
-            summary.failed += 1;
-            actions.push(Action {
-                source: Some(p.source.clone()),
-                skill: Some(format!("mcp:{}", p.file_name)),
-                status: "source_error".into(),
-                error: Some(error.to_string()),
-            });
-        }
+        })?;
     }
     Ok(())
 }
@@ -1337,7 +1321,8 @@ mod tests {
         );
 
         cfg.agent = Some(AgentField::Many(vec![Agent::Grok, Agent::ClaudeCode]));
-        assert_eq!(run_sync(&project_ctx(&cfg, &project), &mut lock).failed, 1);
+        let ctx = project_ctx(&cfg, &project);
+        assert!(sync_mcps(&ctx, &mut lock, &mut Summary::default(), &mut Vec::new()).is_err());
         assert!(lock.grok_mcp_servers.contains("gitea"));
         assert!(crate::mcps::read_server_definition("gitea", &grok_mcp_target(&project)).is_some());
         fs::remove_dir_all(project).unwrap();

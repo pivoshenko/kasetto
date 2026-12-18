@@ -132,4 +132,4 @@ When you remove a source from `kasetto.yaml` and sync, Kasetto removes everythin
 
 **An upstream pack renames a server.** Kasetto removes the old name and adds the new one.
 
-**A settings file is malformed.** The merge into that file fails with an error. Kasetto does not update the lock for that pack, so the next sync retries the merge.
+**A settings file is malformed.** The merge into that file fails with an error. Kasetto does not update the lock for that pack, so the next sync retries the merge. It still saves the lock for everything installed before the error, so a later sync can remove those assets once you drop them from the config.
