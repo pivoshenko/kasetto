@@ -109,7 +109,8 @@ Keep `Global` as the default: changing it breaks every scope-less global config.
 before deserialization: scalars replace, asset lists merge by identity tuple. Several `--config` values
 go to `commands/sync/batch.rs`, which loads every config first, refuses two that resolve to one lock
 (each sync prunes what its lock holds and its config lacks, so they would uninstall each other), then
-syncs each as an independent unit and keeps going past a failed one. Kasetto deliberately stores no
+syncs each as an independent unit and keeps going past one that fails while syncing (a load failure stops
+the run before anything changes). Kasetto deliberately stores no
 list of projects; the list lives on the command line.
 
 **Lock file and runtime state.** Deliberately two files: `kasetto.lock` (`lock.rs`) is the committed,
