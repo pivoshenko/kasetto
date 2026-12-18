@@ -59,19 +59,16 @@ pub(crate) fn run(
         .filter(|(_, a)| a.kind == "instructions")
         .map(|(_, a)| (a.source.clone(), a.name.clone(), a.destination.clone()))
         .collect();
-    // Clean empties every aggregate file of kasetto's blocks, including those no
-    // lock entry owns any more, which per-entry teardown never reaches
+    // Clean also strips, from every aggregate file of the scope, the blocks the
+    // lock's instructions left under ids no entry owns any more, which
+    // per-entry teardown never reaches
     let root = scope_root(scope, &project_root)?;
     let every_target = match scope {
         Scope::Project => all_instruction_project_targets(&root),
         Scope::Global => all_instruction_global_targets(&root),
     };
     let agg_files = crate::instructions::aggregate_files(&lock, &root, &every_target);
-    let owned = crate::instructions::owned_block_ids(&lock);
-    let orphan_blocks: Vec<String> = agg_files
-        .iter()
-        .flat_map(|path| crate::instructions::prune_unowned_blocks(path, &owned, true))
-        .collect();
+    let orphan_blocks = untracked_blocks(&lock, &agg_files);
     // Plugins before marketplaces, so a plugin is never left enabled against a
     // marketplace that is already gone
     let plugin_assets: Vec<PluginAsset> = ["plugin", "plugin-marketplace", "codex-marketplace"]
@@ -283,8 +280,12 @@ fn apply_removals(
             crate::instructions::teardown_dest(token, source, name, &root);
         }
     }
+    let names = instruction_assets
+        .iter()
+        .map(|(_, name, _)| name.clone())
+        .collect();
     for path in agg_files {
-        crate::instructions::prune_unowned_blocks(path, &HashSet::new(), false);
+        crate::instructions::prune_unowned_blocks(path, &HashSet::new(), &names, false);
     }
 
     let mcp_targets = match scope {
@@ -557,6 +558,25 @@ fn print_removal_tree(
     }
 }
 
+/// The id of every block in `agg_files`, once each, that no entry of `lock`
+/// owns but that carries the name of one of its instructions: what clean
+/// strips beyond the lock's own blocks.
+fn untracked_blocks(lock: &crate::lock::LockFile, agg_files: &[PathBuf]) -> Vec<String> {
+    let owned = crate::instructions::owned_block_ids(lock);
+    let names = lock
+        .assets
+        .values()
+        .filter(|a| a.kind == "instructions")
+        .map(|a| a.name.clone())
+        .collect();
+    let mut seen = HashSet::new();
+    agg_files
+        .iter()
+        .flat_map(|path| crate::instructions::prune_unowned_blocks(path, &owned, &names, true))
+        .filter(|id| seen.insert(id.clone()))
+        .collect()
+}
+
 fn format_elapsed(d: Duration) -> String {
     let ms = d.as_millis();
     if ms < 1000 {
@@ -631,6 +651,71 @@ mod tests {
         .unwrap();
 
         assert_eq!(fs::read_to_string(&claude).unwrap(), "# Mine\n");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn apply_removals_keeps_blocks_under_names_the_lock_did_not_carry() {
+        let root = temp_dir("kasetto-clean-foreign-blocks");
+        fs::create_dir_all(&root).unwrap();
+        let claude = root.join("CLAUDE.md");
+        let mine = "# Mine\n\n<!-- kasetto:instruction:comment-punctuation-1a2b3c4d START -->\nMY EXAMPLE TEXT\n<!-- kasetto:instruction:comment-punctuation-1a2b3c4d END -->\n";
+        let tracked = crate::instructions::block_id("/new/pack", "style");
+        fs::write(
+            &claude,
+            format!(
+                "{mine}\n<!-- kasetto:instruction:{tracked} START -->\nnew\n<!-- kasetto:instruction:{tracked} END -->\n"
+            ),
+        )
+        .unwrap();
+
+        apply_removals(
+            &State::default(),
+            &[],
+            &[],
+            &[],
+            &[],
+            &[("/new/pack".into(), "style".into(), "agg:CLAUDE.md".into())],
+            std::slice::from_ref(&claude),
+            Scope::Project,
+            &root,
+        )
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(&claude).unwrap(), mine);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn untracked_blocks_counts_an_orphan_in_two_files_once() {
+        let root = temp_dir("kasetto-clean-orphan-twice");
+        fs::create_dir_all(&root).unwrap();
+        let orphan = crate::instructions::block_id("/old/pack", "style");
+        let files = [root.join("CLAUDE.md"), root.join("AGENTS.md")];
+        for file in &files {
+            fs::write(
+                file,
+                format!(
+                    "<!-- kasetto:instruction:{orphan} START -->\nold\n<!-- kasetto:instruction:{orphan} END -->\n"
+                ),
+            )
+            .unwrap();
+        }
+        let mut lock = crate::lock::LockFile::default();
+        lock.save_tracked_asset(
+            "instructions::/new/pack::style",
+            AssetEntry {
+                kind: "instructions".into(),
+                name: "style".into(),
+                hash: "h".into(),
+                source: "/new/pack".into(),
+                destination: "agg:CLAUDE.md,agg:AGENTS.md".into(),
+                source_revision: String::new(),
+                has_secrets: false,
+            },
+        );
+
+        assert_eq!(untracked_blocks(&lock, &files), vec![orphan]);
         let _ = fs::remove_dir_all(&root);
     }
 

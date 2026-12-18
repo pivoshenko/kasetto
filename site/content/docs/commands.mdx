@@ -149,7 +149,7 @@ kst sync [OPTIONS]
 | `--dry-run`                   | Show what would change without writing anything                                                                                         |
 | `-u`, `--update [<name>...]`  | Fetch the latest commit of every source that tracks a branch, and update the lock. With names, update only the sources that provide them |
 | `--update-local`              | Reread every local directory source and update its pins. Remote sources stay pinned                                                     |
-| `--locked`, `--frozen`        | Never fetch. Fail if the lock cannot satisfy the config                                                                                 |
+| `--locked`, `--frozen`        | Never fetch. Fail if the lock cannot satisfy the config, including a remote instruction whose block in a shared file is behind the lock |
 | `--allow-missing-secrets`     | Warn instead of failing when a `${kst_...}` secret cannot be resolved, and write the placeholder as is                                  |
 | `-q`, `--quiet`               | Hide non-error output. Repeat to hide more                                                                                              |
 | `--json`                      | Print the sync report as JSON. Its `audit` key holds the gate's verdict, or `null` when the gate did not run                            |
@@ -318,6 +318,8 @@ The untracked list includes your own files, such as MCP servers you added by han
 Removes everything Kasetto installed in the scope: skills, commands, subagents, MCP configs, instructions, and their lock entries. It also clears the machine-local runtime state and the cached audit lookups.
 
 For plugins, `clean` removes only the `enabledPlugins` keys and marketplace entries Kasetto wrote, and `--json` lists them in `plugins_removed`. In Codex, it uninstalls the plugins Kasetto installed. See [Plugins](/docs/plugins#pruning-and-clean).
+
+For instructions, `clean` also checks the shared instruction file of every agent in the scope, such as `CLAUDE.md` and `AGENTS.md`. It removes a Kasetto block left there under an old id, such as one a moved source left behind, when the lock has an instruction of the same name. The report lists those under `untracked blocks`, and `--json` counts them in `instructions_removed`. Blocks under names the lock does not have, and examples inside fenced code blocks, stay. When the lock is already empty, `clean` removes no such block, and `kst doctor` still reports it.
 
 ```bash
 kst clean [OPTIONS]

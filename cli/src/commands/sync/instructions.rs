@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use crate::error::{Result, err};
 use crate::fsops::{hash_file, now_unix, relativize_dest, resolve_instruction_targets};
 use crate::instructions::{
-    aggregate_files, apply_instruction, block_name, dest_current, dest_token, destination_path,
-    instruction_installed, owned_block_ids, prune_unowned_blocks, teardown_dest,
+    aggregate_files, apply_instruction, block_id, block_name, dest_current, dest_token,
+    destination_path, instruction_installed, owned_block_ids, prune_unowned_blocks, teardown_dest,
 };
 use crate::lock::{AssetEntry, LockFile};
 use crate::model::{Action, InstructionTarget, InstructionsField, Summary};
@@ -39,25 +39,30 @@ pub(super) fn sync_instructions(
     // Taken before the lock changes, so a file only a retired entry named is
     // still swept
     let files = aggregate_files(lock, &ctx.scope_root, &targets);
-    install(ctx, lock, summary, actions, &targets)?;
-    prune_orphan_blocks(ctx, lock, summary, actions, &files);
+    let names = owned_block_ids(lock)
+        .iter()
+        .map(|id| block_name(id).to_string())
+        .collect();
+    let desired = install(ctx, lock, summary, actions, &targets)?;
+    prune_orphan_blocks(ctx, lock, summary, actions, &files, names, &desired);
     Ok(())
 }
 
-/// Install, update and prune the configured instructions against the lock.
+/// Install, update and prune the configured instructions against the lock,
+/// and return the block id of every instruction the config selects.
 fn install(
     ctx: &SyncContext<'_>,
     lock: &mut LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
     targets: &[InstructionTarget],
-) -> Result<()> {
+) -> Result<HashSet<String>> {
     // Dropping the `instructions:` block orphans every installed instruction, so skip
     // the install loop but still run remove_stale with an empty desired-set so the
     // lock and on-disk blocks/files both get cleaned up
     if ctx.cfg.instructions.is_empty() {
         remove_stale(ctx, lock, summary, actions, &HashSet::new());
-        return Ok(());
+        return Ok(HashSet::new());
     }
 
     // No agent in the resolved scope has an instruction target (e.g. only `warp`
@@ -66,10 +71,11 @@ fn install(
     // prune them, same as the empty-config branch above
     if targets.is_empty() {
         remove_stale(ctx, lock, summary, actions, &HashSet::new());
-        return Ok(());
+        return Ok(HashSet::new());
     }
 
     let mut desired_ids = HashSet::new();
+    let mut desired_blocks = HashSet::new();
     let mut pending: Vec<PendingInstruction> = Vec::new();
     let mut cleanup_dirs: Vec<PathBuf> = Vec::new();
 
@@ -114,6 +120,7 @@ fn install(
             for name in &desired_names {
                 let asset_id = format!("instructions::{}::{}", src.source, name);
                 desired_ids.insert(asset_id);
+                desired_blocks.insert(block_id(&src.source, name));
                 let label = sync_label_with(name, &src.source, ctx.plain, first_in_run);
                 first_in_run = false;
                 with_spinner_transient(ctx.animate, ctx.plain, &label, || {
@@ -204,6 +211,7 @@ fn install(
         for (name, src_path) in selected {
             let asset_id = format!("instructions::{}::{}", src.source, name);
             desired_ids.insert(asset_id.clone());
+            desired_blocks.insert(block_id(&src.source, &name));
             let row_first = first_in_run;
             first_in_run = false;
             let entry = match lock_entry(
@@ -285,7 +293,7 @@ fn install(
     for d in cleanup_dirs {
         let _ = fs::remove_dir_all(d);
     }
-    Ok(())
+    Ok(desired_blocks)
 }
 
 /// The instructions `src` selects from its fetched tree at `root`. `Err` means
@@ -554,24 +562,34 @@ fn apply_pending(
     Ok(())
 }
 
-/// Strip from `files` every managed block the lock no longer owns, reporting
-/// each as a removed instruction. Keyed on the lock as the sync leaves it, so a
-/// source that failed keeps its entries and with them its blocks.
+/// Strip from `files` every managed block that neither the lock nor this run
+/// owns, under a name the lock held when the sync began, reporting each id once
+/// as a removed instruction. Ownership is the lock as the sync leaves it, so a
+/// source that failed keeps its entries and with them its blocks, plus the
+/// `desired` blocks, which a dry run never writes into the lock.
 fn prune_orphan_blocks(
     ctx: &SyncContext<'_>,
     lock: &LockFile,
     summary: &mut Summary,
     actions: &mut Vec<Action>,
     files: &[PathBuf],
+    mut names: HashSet<String>,
+    desired: &HashSet<String>,
 ) {
-    let owned = owned_block_ids(lock);
+    let mut owned = owned_block_ids(lock);
+    owned.extend(desired.iter().cloned());
+    names.extend(desired.iter().map(|id| block_name(id).to_string()));
     let status = if ctx.dry_run {
         "would_remove"
     } else {
         "removed"
     };
+    let mut seen = HashSet::new();
     for path in files {
-        for id in prune_unowned_blocks(path, &owned, ctx.dry_run) {
+        for id in prune_unowned_blocks(path, &owned, &names, ctx.dry_run) {
+            if !seen.insert(id.clone()) {
+                continue;
+            }
             summary.removed += 1;
             actions.push(Action {
                 source: None,
@@ -863,7 +881,7 @@ mod tests {
         assert!(claude.starts_with("# Mine\n"));
         assert_eq!(
             crate::instructions::scan_managed_block_ids(&claude),
-            vec![crate::instructions::block_id(&new, "style")]
+            vec![block_id(&new, "style")]
         );
 
         let _ = fs::remove_dir_all(&old_src);
@@ -1122,6 +1140,348 @@ mod tests {
         assert_eq!(summary.installed, 0);
 
         let _ = fs::remove_dir_all(&src_root);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    // == Blocks the Sweep Must Keep or Count ==
+
+    fn sync_with(
+        cfg: &Config,
+        project: &PathBuf,
+        lock: &mut LockFile,
+        dry_run: bool,
+        locked: bool,
+    ) -> (Summary, Vec<Action>) {
+        let mut ctx = make_ctx(cfg, project, locked);
+        ctx.dry_run = dry_run;
+        let mut summary = Summary::default();
+        let mut actions = Vec::new();
+        sync_instructions(&ctx, lock, &mut summary, &mut actions).unwrap();
+        (summary, actions)
+    }
+
+    fn marker_pair(id: &str, body: &str) -> String {
+        format!(
+            "<!-- kasetto:instruction:{id} START -->\n{body}\n<!-- kasetto:instruction:{id} END -->\n"
+        )
+    }
+
+    /// Re-key the lock's `style` entry from `old` to `new`, as a pull of a
+    /// lock whose source moved does.
+    fn move_style_entry(lock: &mut LockFile, old: &str, new: &str) {
+        let mut entry = lock
+            .assets
+            .remove(&format!("instructions::{old}::style"))
+            .unwrap();
+        entry.source = new.to_string();
+        lock.assets
+            .insert(format!("instructions::{new}::style"), entry);
+    }
+
+    #[test]
+    fn a_marker_pair_under_a_name_the_lock_does_not_own_survives_sync() {
+        let src = temp_dir("kasetto-instr-foreign-name-src");
+        write(&src.join("instructions/style.md"), "## Style\n\nbody\n");
+        let project = temp_dir("kasetto-instr-foreign-name-project");
+        let mine = format!(
+            "# Mine\n\n{}\nMore of my notes.\n",
+            marker_pair("comment-punctuation-1a2b3c4d", "MY EXAMPLE TEXT")
+        );
+        write(&project.join("CLAUDE.md"), &mine);
+        let cfg = base_cfg(
+            &src,
+            vec![Agent::ClaudeCode],
+            InstructionsField::Wildcard("*".into()),
+        );
+        let mut lock = LockFile::default();
+        let summary = claude_sync(&cfg, &project, &mut lock);
+        assert_eq!(summary.removed, 0);
+        let after = fs::read_to_string(project.join("CLAUDE.md")).unwrap();
+        assert!(after.starts_with(&mine));
+
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn a_config_without_instructions_leaves_the_shared_file_alone() {
+        let project = temp_dir("kasetto-instr-none-project");
+        let mine = format!(
+            "# Mine\n\n{}",
+            marker_pair("comment-punctuation-1a2b3c4d", "MY EXAMPLE TEXT")
+        );
+        write(&project.join("CLAUDE.md"), &mine);
+        let mut cfg = base_cfg(
+            &project,
+            vec![Agent::ClaudeCode],
+            InstructionsField::Wildcard("*".into()),
+        );
+        cfg.instructions.clear();
+        let mut lock = LockFile::default();
+        let summary = claude_sync(&cfg, &project, &mut lock);
+        assert_eq!(summary.removed, 0);
+        assert_eq!(fs::read_to_string(project.join("CLAUDE.md")).unwrap(), mine);
+
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn a_fenced_example_named_like_an_installed_instruction_survives_sync() {
+        let src = temp_dir("kasetto-instr-fenced-src");
+        write(&src.join("instructions/style.md"), "## Style\n\nbody\n");
+        let project = temp_dir("kasetto-instr-fenced-project");
+        let mine = format!(
+            "# Mine\n\n````markdown\n```\n{}````\n\n~~~\n{}~~~\n",
+            marker_pair("style-1a2b3c4d", "BACKTICK EXAMPLE"),
+            marker_pair("style-5e6f7a8b", "TILDE EXAMPLE")
+        );
+        write(&project.join("CLAUDE.md"), &mine);
+        let cfg = base_cfg(
+            &src,
+            vec![Agent::ClaudeCode],
+            InstructionsField::Wildcard("*".into()),
+        );
+        let mut lock = LockFile::default();
+        let summary = claude_sync(&cfg, &project, &mut lock);
+        assert_eq!((summary.installed, summary.removed), (1, 0));
+        assert!(
+            fs::read_to_string(project.join("CLAUDE.md"))
+                .unwrap()
+                .starts_with(&mine)
+        );
+
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn stripping_an_orphan_keeps_a_fenced_copy_of_it() {
+        let old_src = temp_dir("kasetto-instr-fenced-copy-old");
+        write(
+            &old_src.join("instructions/style.md"),
+            "## Style\n\nOLD BODY\n",
+        );
+        let project = temp_dir("kasetto-instr-fenced-copy-project");
+        fs::create_dir_all(&project).unwrap();
+        let field = || InstructionsField::Wildcard("*".into());
+        let mut lock = LockFile::default();
+        claude_sync(
+            &base_cfg(&old_src, vec![Agent::ClaudeCode], field()),
+            &project,
+            &mut lock,
+        );
+        // The user documents the block by pasting a copy of it above the real one
+        let claude = project.join("CLAUDE.md");
+        let installed = fs::read_to_string(&claude).unwrap();
+        let example = format!("# Mine\n\n```markdown\n{installed}```\n");
+        fs::write(&claude, format!("{example}\n{installed}")).unwrap();
+
+        let new_src = temp_dir("kasetto-instr-fenced-copy-new");
+        write(
+            &new_src.join("instructions/style.md"),
+            "## Style\n\nOLD BODY\n",
+        );
+        let (old, new) = (old_src.to_string_lossy(), new_src.to_string_lossy());
+        move_style_entry(&mut lock, &old, &new);
+        let summary = claude_sync(
+            &base_cfg(&new_src, vec![Agent::ClaudeCode], field()),
+            &project,
+            &mut lock,
+        );
+        assert_eq!(summary.removed, 1);
+        let after = fs::read_to_string(&claude).unwrap();
+        assert!(
+            after.starts_with(&example),
+            "the fenced copy was cut:\n{after}"
+        );
+        assert_eq!(
+            crate::instructions::scan_managed_block_ids(&after),
+            vec![block_id(&new, "style")]
+        );
+
+        let _ = fs::remove_dir_all(&old_src);
+        let _ = fs::remove_dir_all(&new_src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn a_dry_run_reports_the_same_removals_as_the_real_run() {
+        let src = temp_dir("kasetto-instr-dry-src");
+        write(&src.join("instructions/style.md"), "## Style\n\nbody\n");
+        let project = temp_dir("kasetto-instr-dry-project");
+        fs::create_dir_all(&project).unwrap();
+        let cfg = base_cfg(
+            &src,
+            vec![Agent::ClaudeCode],
+            InstructionsField::Wildcard("*".into()),
+        );
+        claude_sync(&cfg, &project, &mut LockFile::default());
+
+        // The lock is lost, or never committed, while CLAUDE.md keeps the block
+        let (dry, _) = sync_with(&cfg, &project, &mut LockFile::default(), true, false);
+        let (real, _) = sync_with(&cfg, &project, &mut LockFile::default(), false, false);
+        assert_eq!((dry.removed, real.removed), (0, 0));
+
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn an_orphan_of_an_instruction_the_config_drops_is_stripped() {
+        let old_src = temp_dir("kasetto-instr-drop-old");
+        write(&old_src.join("instructions/style.md"), "## Style\n\nOLD\n");
+        let project = temp_dir("kasetto-instr-drop-project");
+        write(&project.join("CLAUDE.md"), "# Mine\n");
+        let field = || InstructionsField::Wildcard("*".into());
+        let mut lock = LockFile::default();
+        claude_sync(
+            &base_cfg(&old_src, vec![Agent::ClaudeCode], field()),
+            &project,
+            &mut lock,
+        );
+        // The lock moved to a new source, then the config drops the instruction
+        let new_src = temp_dir("kasetto-instr-drop-new");
+        let (old, new) = (old_src.to_string_lossy(), new_src.to_string_lossy());
+        move_style_entry(&mut lock, &old, &new);
+        let mut cfg = base_cfg(&new_src, vec![Agent::ClaudeCode], field());
+        cfg.instructions.clear();
+
+        let (dry, _) = sync_with(&cfg, &project, &mut lock, true, false);
+        let (real, _) = sync_with(&cfg, &project, &mut lock, false, false);
+        assert_eq!((dry.removed, real.removed), (2, 2));
+        assert_eq!(
+            fs::read_to_string(project.join("CLAUDE.md")).unwrap(),
+            "# Mine\n"
+        );
+
+        let _ = fs::remove_dir_all(&old_src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn two_locks_writing_one_file_keep_each_others_blocks() {
+        // A project rooted at $HOME (Junie) or at ~/.claude shares its
+        // aggregate file with the global scope
+        let src_a = temp_dir("kasetto-instr-two-locks-a");
+        write(&src_a.join("instructions/alpha.md"), "## Alpha\n\nALPHA\n");
+        let src_b = temp_dir("kasetto-instr-two-locks-b");
+        write(&src_b.join("instructions/beta.md"), "## Beta\n\nBETA\n");
+        let shared = temp_dir("kasetto-instr-two-locks-shared");
+        fs::create_dir_all(&shared).unwrap();
+        let star = || InstructionsField::Wildcard("*".into());
+        claude_sync(
+            &base_cfg(&src_a, vec![Agent::ClaudeCode], star()),
+            &shared,
+            &mut LockFile::default(),
+        );
+        let b = claude_sync(
+            &base_cfg(&src_b, vec![Agent::ClaudeCode], star()),
+            &shared,
+            &mut LockFile::default(),
+        );
+        assert_eq!(b.removed, 0);
+        let after = fs::read_to_string(shared.join("CLAUDE.md")).unwrap();
+        assert!(after.contains("ALPHA") && after.contains("BETA"));
+
+        let _ = fs::remove_dir_all(&src_a);
+        let _ = fs::remove_dir_all(&src_b);
+        let _ = fs::remove_dir_all(&shared);
+    }
+
+    #[test]
+    fn one_orphan_in_two_aggregate_files_counts_once() {
+        let old_src = temp_dir("kasetto-instr-count-old");
+        write(&old_src.join("instructions/style.md"), "## Style\n\nbody\n");
+        let project = temp_dir("kasetto-instr-count-project");
+        fs::create_dir_all(&project).unwrap();
+        let agents = || vec![Agent::ClaudeCode, Agent::Codex];
+        let star = || InstructionsField::Wildcard("*".into());
+        let mut lock = LockFile::default();
+        claude_sync(&base_cfg(&old_src, agents(), star()), &project, &mut lock);
+        let new_src = temp_dir("kasetto-instr-count-new");
+        write(&new_src.join("instructions/style.md"), "## Style\n\nbody\n");
+        move_style_entry(
+            &mut lock,
+            &old_src.to_string_lossy(),
+            &new_src.to_string_lossy(),
+        );
+
+        let (summary, actions) = sync_with(
+            &base_cfg(&new_src, agents(), star()),
+            &project,
+            &mut lock,
+            false,
+            false,
+        );
+        let removed: Vec<_> = actions.iter().filter(|a| a.status == "removed").collect();
+        assert_eq!((summary.removed, removed.len()), (1, 1));
+        for file in ["CLAUDE.md", "AGENTS.md"] {
+            let text = fs::read_to_string(project.join(file)).unwrap();
+            assert_eq!(crate::instructions::scan_managed_block_ids(&text).len(), 1);
+        }
+
+        let _ = fs::remove_dir_all(&old_src);
+        let _ = fs::remove_dir_all(&new_src);
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    /// A project whose `CLAUDE.md` holds the block of a remote instruction
+    /// `style`, recording `recorded` as its source hash, and a lock whose entry
+    /// for it holds hash `h2`.
+    fn locked_remote_fixture(recorded: Option<&str>) -> (PathBuf, Config, LockFile) {
+        let project = temp_dir("kasetto-instr-locked-remote");
+        let source = "https://github.com/example/pack";
+        let id = block_id(source, "style");
+        let line = recorded
+            .map(|h| format!("<!-- kasetto:instruction:{id} source-sha256:{h} -->\n"))
+            .unwrap_or_default();
+        write(
+            &project.join("CLAUDE.md"),
+            &marker_pair(&id, &format!("{line}OLD")),
+        );
+        let mut cfg = base_cfg(
+            &project,
+            vec![Agent::ClaudeCode],
+            InstructionsField::List(vec![crate::model::InstructionEntry::Name("style".into())]),
+        );
+        cfg.instructions[0].source = source.into();
+        let mut lock = LockFile::default();
+        lock.save_tracked_asset(
+            &format!("instructions::{source}::style"),
+            AssetEntry {
+                kind: "instructions".into(),
+                name: "style".into(),
+                hash: "h2".into(),
+                source: source.into(),
+                destination: "agg:CLAUDE.md".into(),
+                source_revision: String::new(),
+                has_secrets: false,
+            },
+        );
+        (project, cfg, lock)
+    }
+
+    #[test]
+    fn locked_fails_a_remote_source_whose_block_is_behind_the_lock() {
+        let (project, cfg, mut lock) = locked_remote_fixture(Some("h1"));
+        let (summary, actions) = sync_with(&cfg, &project, &mut lock, false, true);
+        assert_eq!((summary.failed, summary.unchanged), (1, 0));
+        assert!(
+            actions[0]
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("--locked forbids fetching"))
+        );
+
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn locked_trusts_a_remote_block_written_before_blocks_recorded_their_source() {
+        let (project, cfg, mut lock) = locked_remote_fixture(None);
+        let (summary, _) = sync_with(&cfg, &project, &mut lock, false, true);
+        assert_eq!((summary.failed, summary.unchanged), (0, 1));
+
         let _ = fs::remove_dir_all(&project);
     }
 }

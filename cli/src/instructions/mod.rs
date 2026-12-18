@@ -19,7 +19,9 @@ use crate::fsops::{hash_file, resolve_dest};
 use crate::lock::LockFile;
 use crate::model::InstructionTarget;
 
-pub(crate) use transform::{block_id, dest_current, destination_path, scan_managed_block_ids};
+#[cfg(test)]
+pub(crate) use transform::scan_managed_block_ids;
+pub(crate) use transform::{block_id, dest_current, destination_path, scan_managed_blocks};
 
 /// Read an instruction source file, parse it, and write the transformed output to
 /// `target`. For dir formats this writes a per-instruction file; for aggregate formats
@@ -122,30 +124,43 @@ pub(crate) fn aggregate_files(
         .collect()
 }
 
-/// Strip from the aggregate file at `path` every managed block whose id is not
-/// in `owned`, and return the ids it found to strip. Such a block is one kasetto
-/// wrote under a key no lock entry carries any more, such as the old key of a
-/// source that moved, so nothing else would ever remove it. With `dry_run` the
-/// file is left as it is.
+/// Strip from the aggregate file at `path` every complete managed block whose
+/// id is not in `owned` but whose instruction name is in `names`, and return
+/// the ids it found to strip, each once. Such a block is one kasetto wrote
+/// under a key no lock entry carries any more, such as the old key of a source
+/// that moved, so nothing else would ever remove it. A block under a name the
+/// lock never had is left alone: it may be a user's example or another lock's
+/// block. With `dry_run` the file is left as it is.
 pub(crate) fn prune_unowned_blocks(
     path: &Path,
     owned: &HashSet<String>,
+    names: &HashSet<String>,
     dry_run: bool,
 ) -> Vec<String> {
     let Ok(text) = fs::read_to_string(path) else {
         return Vec::new();
     };
-    let unowned: Vec<String> = scan_managed_block_ids(&text)
-        .into_iter()
-        .filter(|id| !owned.contains(id))
-        .collect();
-    if !dry_run && !unowned.is_empty() {
-        let stripped = unowned
-            .iter()
-            .fold(text, |acc, id| transform::remove_block(&acc, id));
+    let mut ids = Vec::new();
+    let mut spans = Vec::new();
+    for block in scan_managed_blocks(&text) {
+        let Some(span) = block.span else { continue };
+        if owned.contains(&block.id) || !names.contains(block_name(&block.id)) {
+            continue;
+        }
+        if !ids.contains(&block.id) {
+            ids.push(block.id);
+        }
+        spans.push(span);
+    }
+    if !dry_run && !spans.is_empty() {
+        // Last block first, so each span still points at the bytes it names
+        let stripped = spans
+            .into_iter()
+            .rev()
+            .fold(text, |acc, span| transform::remove_span(&acc, span));
         let _ = fs::write(path, stripped);
     }
-    unowned
+    ids
 }
 
 /// The instruction name a managed block id carries: the id without its

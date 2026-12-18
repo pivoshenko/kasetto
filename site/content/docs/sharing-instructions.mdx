@@ -76,7 +76,7 @@ Code comments never end with a period. Docstrings keep normal sentence punctuati
 
 Kasetto never changes text outside its blocks. `kst remove` and `kst clean` remove only those blocks and never delete the file.
 
-The `source-sha256` line records which version of the source the block came from. When `kasetto.lock` records another version, such as a lock you pulled from another machine, a plain `kst sync` rewrites the block. A block that no lock entry owns any more, such as one left behind when a source moved, is removed by the next `kst sync` or `kst clean`.
+The `source-sha256` line records which version of the source the block came from. When `kasetto.lock` records another version, such as a lock you pulled from another machine, a plain `kst sync` rewrites the block. A block that no lock entry owns any more but that has the name of an instruction in the lock, such as one left behind when a source moved, is removed by the next `kst sync` or `kst clean`. Kasetto leaves alone a block under a name the lock does not have, and markers inside a fenced code block, so an example like the one above is safe to paste into your own notes.
 
 Before the first sync into an existing `CLAUDE.md`, run `kst sync --dry-run` to see what would change.
 
