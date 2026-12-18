@@ -134,7 +134,13 @@ skips a symlink that resolves outside the copied directory; `fsops/hash.rs` appl
 **Transforms and secrets.** `instructions/` is the layer with a twist: some agents take a directory of
 files, others an aggregate file (`CLAUDE.md`, `AGENTS.md`) that many instructions share, and aggregate
 targets are written as managed `<!-- kasetto:instruction:ID ... -->` blocks so user hand-edits outside
-the block survive a sync. `secrets/` resolves `${kst_...}` and tagged `${kst:<source>:<ref>}` placeholders
+the block survive a sync. The line under each START marker records the `source-sha256` the block was
+rendered from, the hash the lock keeps for the instruction, so a sync that does not re-read the source
+still rewrites a block the lock has moved past (`transform::dest_current`); a block written before that
+line existed is re-read once to be checked, except under `--locked`. The block id hashes `source::name`,
+so a source that moves leaves its old block under an id no lock entry owns: sync strips such blocks
+from every aggregate file it writes or the lock names, and `clean` from every aggregate file of the scope
+(`instructions::prune_unowned_blocks`). `secrets/` resolves `${kst_...}` and tagged `${kst:<source>:<ref>}` placeholders
 at sync time from env vars, a `credentials.yaml`, or an external secret manager, by shelling out to the
 user's existing CLI session. A pack from a remote source resolves only the references its `mcps[]` entry
 lists under `secrets:` (`secrets::unlisted_refs`, exact match); `commands/sync/mcps.rs::pending_from_file`

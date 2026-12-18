@@ -111,31 +111,35 @@ pub(crate) fn block_id(source: &str, name: &str) -> String {
     format!("{name}-{}", &digest[..8])
 }
 
-/// Every kasetto-managed instruction block id present in `text`: the `<id>`
-/// inside each `<!-- kasetto:instruction:<id> START -->` marker. Used by
-/// `doctor` to find orphaned blocks (markers kasetto wrote whose id the lock no
-/// longer tracks) without ever inspecting user-authored prose.
+/// Every kasetto-managed instruction block id present in `text`, in file order:
+/// the `<id>` inside each top-level `<!-- kasetto:instruction:<id> START -->`
+/// marker that has its END. Used to find orphaned blocks (markers kasetto wrote
+/// whose id the lock no longer tracks) without ever inspecting user-authored
+/// prose.
 ///
 /// Only ids matching the shape [`block_id`] emits (`<name>-<8 lowercase hex>`)
-/// are returned, so a START marker quoted inside an instruction body that
-/// documents the marker syntax is very unlikely to register as a real block.
+/// count, and the scan resumes after each block's END, so a marker quoted inside
+/// a block's body is never taken for a block of its own.
 pub(crate) fn scan_managed_block_ids(text: &str) -> Vec<String> {
     const PREFIX: &str = "<!-- kasetto:instruction:";
     const CLOSE: &str = " -->";
     let mut out = Vec::new();
     let mut rest = text;
-    // Both START and END markers share PREFIX; advance past each marker's close
-    // so an END marker (or a marker for another block) can't swallow the START
-    // that follows it. Only START markers contribute an id
     while let Some(i) = rest.find(PREFIX) {
         let after = &rest[i + PREFIX.len()..];
         let Some(j) = after.find(CLOSE) else { break };
-        if let Some(id) = after[..j].strip_suffix(" START")
-            && looks_like_block_id(id)
-        {
-            out.push(id.to_string());
-        }
         rest = &after[j + CLOSE.len()..];
+        let Some(id) = after[..j].strip_suffix(" START") else {
+            continue;
+        };
+        if !looks_like_block_id(id) {
+            continue;
+        }
+        let (_, end) = markers(id);
+        if let Some(e) = rest.find(&end) {
+            out.push(id.to_string());
+            rest = &rest[e + end.len()..];
+        }
     }
     out
 }
@@ -157,6 +161,15 @@ fn markers(id: &str) -> (String, String) {
         format!("<!-- kasetto:instruction:{id} START -->"),
         format!("<!-- kasetto:instruction:{id} END -->"),
     )
+}
+
+/// The line under a block's START marker naming the hash of the source file the
+/// block was rendered from, the same hash the lock records for the instruction.
+/// It is what lets a sync that does not re-read the source tell a block written
+/// from another version of it. A line of its own rather than part of START, so
+/// a kasetto that predates it still finds and replaces the block.
+fn source_line(id: &str, source_hash: &str) -> String {
+    format!("<!-- kasetto:instruction:{id} source-sha256:{source_hash} -->")
 }
 
 /// Locate the managed block: the first `start` marker, then the first `end`
@@ -183,10 +196,12 @@ fn strip_leading_newline(s: &str) -> &str {
 
 /// Insert or replace the managed block for `id` in `existing`, preserving every
 /// byte outside the block (user content and other instructions' blocks).
-pub(crate) fn upsert_block(existing: &str, id: &str, content: &str) -> String {
+/// `source_hash` is the hash of the source file `content` was rendered from.
+pub(crate) fn upsert_block(existing: &str, id: &str, source_hash: &str, content: &str) -> String {
     let (start, end) = markers(id);
+    let source = source_line(id, source_hash);
     let body = content.trim_matches('\n');
-    let block = format!("{start}\n{body}\n{end}\n");
+    let block = format!("{start}\n{source}\n{body}\n{end}\n");
 
     if let Some((s, region_end)) = find_block(existing, &start, &end) {
         let mut out = String::with_capacity(existing.len());
@@ -205,6 +220,18 @@ pub(crate) fn upsert_block(existing: &str, id: &str, content: &str) -> String {
     }
     out.push_str(&block);
     out
+}
+
+/// The source hash recorded in the managed block for `id` in `text`, or `None`
+/// when there is no such block or it was written before blocks carried one.
+pub(crate) fn block_source_hash<'a>(text: &'a str, id: &str) -> Option<&'a str> {
+    let (start, end) = markers(id);
+    let (s, _) = find_block(text, &start, &end)?;
+    let first = strip_leading_newline(&text[s + start.len()..]);
+    let prefix = format!("<!-- kasetto:instruction:{id} source-sha256:");
+    let rest = first.strip_prefix(&prefix)?;
+    let (hash, _) = rest.split_once(" -->")?;
+    Some(hash)
 }
 
 /// Remove the managed block for `id` from `existing`, collapsing the surrounding
@@ -235,10 +262,20 @@ pub(crate) fn destination_path(target: &InstructionTarget, name: &str) -> PathBu
     }
 }
 
-/// Whether an instruction's output is already present at the destination: for dir
-/// formats the file exists; for aggregate formats the managed block is present
-/// in the shared file (so a user-deleted block triggers a reinstall).
-pub(crate) fn dest_present(target: &InstructionTarget, name: &str, source: &str) -> bool {
+/// Whether instruction `name` from `source` is installed at `target` from the
+/// source file whose hash is `source_hash`, judged without reading that file:
+/// for dir formats the file exists; for aggregate formats the managed block is
+/// present (so a user-deleted block triggers a reinstall) and records
+/// `source_hash` (so a lock that moved to another version of the source
+/// triggers one too). A block that records no hash, written before blocks
+/// carried one, counts as current only when `trust_unrecorded`.
+pub(crate) fn dest_current(
+    target: &InstructionTarget,
+    name: &str,
+    source: &str,
+    source_hash: &str,
+    trust_unrecorded: bool,
+) -> bool {
     let dest = destination_path(target, name);
     if !dest.is_file() {
         return false;
@@ -246,10 +283,18 @@ pub(crate) fn dest_present(target: &InstructionTarget, name: &str, source: &str)
     if !target.format.is_aggregate() {
         return true;
     }
-    let (start, _) = markers(&block_id(source, name));
-    std::fs::read_to_string(&dest)
-        .map(|text| text.contains(&start))
-        .unwrap_or(false)
+    let Ok(text) = std::fs::read_to_string(&dest) else {
+        return false;
+    };
+    let id = block_id(source, name);
+    let (start, end) = markers(&id);
+    if find_block(&text, &start, &end).is_none() {
+        return false;
+    }
+    match block_source_hash(&text, &id) {
+        Some(recorded) => recorded == source_hash,
+        None => trust_unrecorded,
+    }
 }
 
 pub(crate) fn ensure_parent_dirs(path: &Path) -> crate::error::Result<()> {
@@ -315,17 +360,47 @@ mod tests {
 
     #[test]
     fn upsert_into_empty_file() {
-        let out = upsert_block("", "style-abc", "instruction body");
+        let out = upsert_block("", "style-abc", "h", "instruction body");
         assert_eq!(
             out,
-            "<!-- kasetto:instruction:style-abc START -->\ninstruction body\n<!-- kasetto:instruction:style-abc END -->\n"
+            "<!-- kasetto:instruction:style-abc START -->\n<!-- kasetto:instruction:style-abc source-sha256:h -->\ninstruction body\n<!-- kasetto:instruction:style-abc END -->\n"
+        );
+    }
+
+    #[test]
+    fn block_records_its_source_hash() {
+        let v1 = upsert_block("user.\n", "style-abc", "aaa", "v1");
+        assert_eq!(block_source_hash(&v1, "style-abc"), Some("aaa"));
+        let v2 = upsert_block(&v1, "style-abc", "bbb", "v2");
+        assert_eq!(block_source_hash(&v2, "style-abc"), Some("bbb"));
+        assert_eq!(v2.matches("source-sha256").count(), 1);
+        assert_eq!(block_source_hash(&v2, "other-abc"), None);
+    }
+
+    #[test]
+    fn block_without_a_source_line_records_no_hash() {
+        let legacy = "<!-- kasetto:instruction:style-abc START -->\nbody\n<!-- kasetto:instruction:style-abc END -->\n";
+        assert_eq!(block_source_hash(legacy, "style-abc"), None);
+        // Rewriting it replaces the block in place rather than adding a second one
+        let upgraded = upsert_block(legacy, "style-abc", "aaa", "body");
+        assert_eq!(upgraded.matches("style-abc START").count(), 1);
+        assert_eq!(block_source_hash(&upgraded, "style-abc"), Some("aaa"));
+    }
+
+    #[test]
+    fn scan_skips_a_marker_quoted_inside_a_block() {
+        let quoted = "see <!-- kasetto:instruction:other-1234abcd START --> in the docs";
+        let text = upsert_block("user.\n", "style-0000abcd", "h", quoted);
+        assert_eq!(
+            scan_managed_block_ids(&text),
+            vec!["style-0000abcd".to_string()]
         );
     }
 
     #[test]
     fn upsert_appends_and_preserves_user_content() {
         let existing = "# CLAUDE.md\n\nMy own notes.\n";
-        let out = upsert_block(existing, "style-abc", "instruction body");
+        let out = upsert_block(existing, "style-abc", "h", "instruction body");
         assert!(out.starts_with("# CLAUDE.md\n\nMy own notes.\n"));
         assert!(out.contains("<!-- kasetto:instruction:style-abc START -->"));
         assert!(out.contains("instruction body"));
@@ -333,8 +408,8 @@ mod tests {
 
     #[test]
     fn upsert_replaces_existing_block_only() {
-        let existing = upsert_block("user text.\n", "style-abc", "v1");
-        let updated = upsert_block(&existing, "style-abc", "v2");
+        let existing = upsert_block("user text.\n", "style-abc", "h", "v1");
+        let updated = upsert_block(&existing, "style-abc", "h", "v2");
         assert!(updated.contains("user text."));
         assert!(updated.contains("v2"));
         assert!(!updated.contains("v1"));
@@ -343,7 +418,7 @@ mod tests {
 
     #[test]
     fn remove_block_keeps_surrounding_content() {
-        let existing = upsert_block("user text.\n", "style-abc", "instruction body");
+        let existing = upsert_block("user text.\n", "style-abc", "h", "instruction body");
         let after = remove_block(&existing, "style-abc");
         assert!(after.contains("user text."));
         assert!(!after.contains("style-abc"));
@@ -352,8 +427,8 @@ mod tests {
 
     #[test]
     fn two_instructions_coexist_in_one_file() {
-        let one = upsert_block("", "a-1", "alpha");
-        let two = upsert_block(&one, "b-2", "beta");
+        let one = upsert_block("", "a-1", "h", "alpha");
+        let two = upsert_block(&one, "b-2", "h", "beta");
         assert!(two.contains("alpha"));
         assert!(two.contains("beta"));
         // Removing one leaves the other
@@ -366,8 +441,13 @@ mod tests {
     fn updating_first_block_does_not_corrupt_second() {
         // Regression: a naive independent find(END) would match the FIRST END
         // and slice the wrong region when updating the first of two blocks
-        let two = upsert_block(&upsert_block("top.\n", "a-1", "alpha"), "b-2", "beta");
-        let updated = upsert_block(&two, "a-1", "alpha2");
+        let two = upsert_block(
+            &upsert_block("top.\n", "a-1", "h", "alpha"),
+            "b-2",
+            "h",
+            "beta",
+        );
+        let updated = upsert_block(&two, "a-1", "h", "alpha2");
         assert!(updated.contains("top."));
         assert!(updated.contains("alpha2"));
         assert!(updated.contains("beta"));
@@ -381,9 +461,9 @@ mod tests {
         // An instruction that documents kasetto's marker format (a DIFFERENT id) must not
         // confuse block detection for this id
         let body = "see <!-- kasetto:instruction:other-xyz END --> for the format";
-        let out = upsert_block("user.\n", "style-abc", body);
+        let out = upsert_block("user.\n", "style-abc", "h", body);
         // Update this block; the embedded other-id marker must not truncate it
-        let updated = upsert_block(&out, "style-abc", "clean body");
+        let updated = upsert_block(&out, "style-abc", "h", "clean body");
         assert!(updated.contains("clean body"));
         assert!(!updated.contains("see <!--"));
         assert!(updated.contains("user."));
@@ -393,8 +473,8 @@ mod tests {
     #[test]
     fn crlf_file_does_not_accrete_carriage_returns_on_update() {
         let existing = "# CLAUDE.md\r\n\r\nUser notes.\r\n";
-        let v1 = upsert_block(existing, "style-abc", "v1");
-        let v2 = upsert_block(&v1, "style-abc", "v2");
+        let v1 = upsert_block(existing, "style-abc", "h", "v1");
+        let v2 = upsert_block(&v1, "style-abc", "h", "v2");
         assert!(v2.contains("User notes."));
         assert!(v2.contains("v2"));
         assert!(!v2.contains("v1"));
@@ -405,8 +485,8 @@ mod tests {
 
     #[test]
     fn scan_finds_managed_block_ids() {
-        let one = upsert_block("user.\n", &block_id("https://x/a", "style"), "alpha");
-        let two = upsert_block(&one, &block_id("https://x/b", "house"), "beta");
+        let one = upsert_block("user.\n", &block_id("https://x/a", "style"), "h", "alpha");
+        let two = upsert_block(&one, &block_id("https://x/b", "house"), "h", "beta");
         let ids = scan_managed_block_ids(&two);
         assert_eq!(ids.len(), 2);
         assert!(ids.contains(&block_id("https://x/a", "style")));
@@ -428,10 +508,10 @@ mod tests {
 
     #[test]
     fn empty_body_round_trips() {
-        let out = upsert_block("", "style-abc", "\n\n");
+        let out = upsert_block("", "style-abc", "h", "\n\n");
         assert_eq!(
             out,
-            "<!-- kasetto:instruction:style-abc START -->\n\n<!-- kasetto:instruction:style-abc END -->\n"
+            "<!-- kasetto:instruction:style-abc START -->\n<!-- kasetto:instruction:style-abc source-sha256:h -->\n\n<!-- kasetto:instruction:style-abc END -->\n"
         );
         let removed = remove_block(&out, "style-abc");
         assert_eq!(removed, "");

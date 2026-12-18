@@ -9,15 +9,17 @@
 
 mod transform;
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Result, err};
 use crate::frontmatter::parse;
-use crate::fsops::resolve_dest;
+use crate::fsops::{hash_file, resolve_dest};
+use crate::lock::LockFile;
 use crate::model::InstructionTarget;
 
-pub(crate) use transform::{block_id, dest_present, destination_path, scan_managed_block_ids};
+pub(crate) use transform::{block_id, dest_current, destination_path, scan_managed_block_ids};
 
 /// Read an instruction source file, parse it, and write the transformed output to
 /// `target`. For dir formats this writes a per-instruction file; for aggregate formats
@@ -76,8 +78,80 @@ fn render_instruction(
         return Ok((dest, content));
     }
     let existing = fs::read_to_string(&dest).unwrap_or_default();
-    let merged = transform::upsert_block(&existing, &block_id(source_url, name), &content);
+    let merged = transform::upsert_block(
+        &existing,
+        &block_id(source_url, name),
+        &hash_file(source)?,
+        &content,
+    );
     Ok((dest, merged))
+}
+
+/// The id of the managed block every instruction entry in `lock` owns.
+pub(crate) fn owned_block_ids(lock: &LockFile) -> HashSet<String> {
+    lock.assets
+        .values()
+        .filter(|a| a.kind == "instructions")
+        .map(|a| block_id(&a.source, &a.name))
+        .collect()
+}
+
+/// Every aggregate file `lock` records an instruction in (its `agg:`
+/// destinations, resolved against `root`), followed by `targets`' aggregate
+/// files, without duplicates.
+pub(crate) fn aggregate_files(
+    lock: &LockFile,
+    root: &Path,
+    targets: &[InstructionTarget],
+) -> Vec<PathBuf> {
+    let recorded = lock
+        .assets
+        .values()
+        .filter(|a| a.kind == "instructions")
+        .flat_map(|a| a.destination.split(','))
+        .filter_map(|token| token.strip_prefix("agg:"))
+        .map(|rel| resolve_dest(rel, root));
+    let configured = targets
+        .iter()
+        .filter(|t| t.format.is_aggregate())
+        .map(|t| t.path.clone());
+    let mut seen = HashSet::new();
+    recorded
+        .chain(configured)
+        .filter(|p| seen.insert(p.clone()))
+        .collect()
+}
+
+/// Strip from the aggregate file at `path` every managed block whose id is not
+/// in `owned`, and return the ids it found to strip. Such a block is one kasetto
+/// wrote under a key no lock entry carries any more, such as the old key of a
+/// source that moved, so nothing else would ever remove it. With `dry_run` the
+/// file is left as it is.
+pub(crate) fn prune_unowned_blocks(
+    path: &Path,
+    owned: &HashSet<String>,
+    dry_run: bool,
+) -> Vec<String> {
+    let Ok(text) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let unowned: Vec<String> = scan_managed_block_ids(&text)
+        .into_iter()
+        .filter(|id| !owned.contains(id))
+        .collect();
+    if !dry_run && !unowned.is_empty() {
+        let stripped = unowned
+            .iter()
+            .fold(text, |acc, id| transform::remove_block(&acc, id));
+        let _ = fs::write(path, stripped);
+    }
+    unowned
+}
+
+/// The instruction name a managed block id carries: the id without its
+/// `-<8 hex>` source suffix.
+pub(crate) fn block_name(id: &str) -> &str {
+    id.rsplit_once('-').map_or(id, |(name, _)| name)
 }
 
 /// The token stored in the lock `destination` CSV for one written instruction file:
@@ -165,12 +239,18 @@ mod tests {
         let text = fs::read_to_string(&claude).unwrap();
         assert!(text.contains("User paragraph."));
         assert!(text.contains("Use tabs."));
-        assert!(dest_present(&target, "style", "https://x/a"));
+        assert!(dest_current(
+            &target,
+            "style",
+            "https://x/a",
+            &hash_file(&src).unwrap(),
+            false
+        ));
 
         // Re-apply is idempotent (still one block)
         apply_instruction(&src, &target, "https://x/a", "style").unwrap();
         let text2 = fs::read_to_string(&claude).unwrap();
-        assert_eq!(text2.matches("kasetto:instruction").count(), 2); // START + END
+        assert_eq!(text2.matches(" START -->").count(), 1);
 
         // Teardown strips the block but keeps the user file + content
         let token = dest_token(&target, "CLAUDE.md");

@@ -1,8 +1,9 @@
 //! Module that contains `kasetto clean`, which removes every installed asset for
 //! the scope and resets the lock.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::audit::clear_cache as clear_audit_cache;
@@ -12,7 +13,8 @@ use crate::fsops::{dirs_home, dirs_kasetto_config, resolve_dest, scope_root};
 use crate::lock::{AssetEntry, load_lock, save_lock};
 use crate::mcps::remove_mcp_server;
 use crate::model::{
-    McpSettingsFormat, Scope, State, all_mcp_project_targets, all_mcp_settings_targets,
+    McpSettingsFormat, Scope, State, all_instruction_global_targets,
+    all_instruction_project_targets, all_mcp_project_targets, all_mcp_settings_targets,
     grok_mcp_target, resolve_scope,
 };
 use crate::profile::list_color_enabled;
@@ -57,6 +59,19 @@ pub(crate) fn run(
         .filter(|(_, a)| a.kind == "instructions")
         .map(|(_, a)| (a.source.clone(), a.name.clone(), a.destination.clone()))
         .collect();
+    // Clean empties every aggregate file of kasetto's blocks, including those no
+    // lock entry owns any more, which per-entry teardown never reaches
+    let root = scope_root(scope, &project_root)?;
+    let every_target = match scope {
+        Scope::Project => all_instruction_project_targets(&root),
+        Scope::Global => all_instruction_global_targets(&root),
+    };
+    let agg_files = crate::instructions::aggregate_files(&lock, &root, &every_target);
+    let owned = crate::instructions::owned_block_ids(&lock);
+    let orphan_blocks: Vec<String> = agg_files
+        .iter()
+        .flat_map(|path| crate::instructions::prune_unowned_blocks(path, &owned, true))
+        .collect();
     // Plugins before marketplaces, so a plugin is never left enabled against a
     // marketplace that is already gone
     let plugin_assets: Vec<PluginAsset> = ["plugin", "plugin-marketplace", "codex-marketplace"]
@@ -80,7 +95,7 @@ pub(crate) fn run(
     let commands_count = command_assets.len();
     let agents_count = agent_assets.len();
     let plugins_count = plugin_assets.iter().filter(|p| p.kind == "plugin").count();
-    let instructions_count = instruction_meta.len();
+    let instructions_count = instruction_meta.len() + orphan_blocks.len();
 
     // `clear_all` empties the lock before the tree renders it
     let tracked_assets = lock.assets.clone();
@@ -115,6 +130,7 @@ pub(crate) fn run(
             &agent_assets,
             &plugin_assets,
             &instruction_meta,
+            &agg_files,
             scope,
             &project_root,
         )?;
@@ -172,6 +188,7 @@ pub(crate) fn run(
     } else if !quiet {
         print_report(
             &tracked_assets,
+            &orphan_blocks,
             &state,
             dry_run,
             plain,
@@ -202,6 +219,7 @@ fn apply_removals(
     agent_assets: &[(&str, &str)],
     plugin_assets: &[PluginAsset],
     instruction_assets: &[(String, String, String)],
+    agg_files: &[PathBuf],
     scope: Scope,
     project_root: &std::path::Path,
 ) -> Result<Vec<(String, String)>> {
@@ -265,6 +283,9 @@ fn apply_removals(
             crate::instructions::teardown_dest(token, source, name, &root);
         }
     }
+    for path in agg_files {
+        crate::instructions::prune_unowned_blocks(path, &HashSet::new(), false);
+    }
 
     let mcp_targets = match scope {
         Scope::Project => all_mcp_project_targets(project_root),
@@ -286,8 +307,10 @@ fn apply_removals(
     Ok(kept)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn print_report(
     assets: &BTreeMap<String, AssetEntry>,
+    orphan_blocks: &[String],
     state: &State,
     dry_run: bool,
     plain: bool,
@@ -307,7 +330,7 @@ fn print_report(
         return;
     }
 
-    print_removal_tree(assets, state, dry_run, !color, preamble);
+    print_removal_tree(assets, orphan_blocks, state, dry_run, !color, preamble);
 
     let items = pluralize(total, "item", "items");
     if dry_run {
@@ -337,6 +360,7 @@ fn print_report(
 /// `would_remove` glyphs) and the real run (with `removed` glyphs).
 fn print_removal_tree(
     assets: &BTreeMap<String, AssetEntry>,
+    orphan_blocks: &[String],
     state: &State,
     dry_run: bool,
     plain: bool,
@@ -498,10 +522,10 @@ fn print_removal_tree(
         .iter()
         .filter(|(_, a)| a.kind == "instructions")
         .collect();
-    if !instruction_assets.is_empty() {
+    if !instruction_assets.is_empty() || !orphan_blocks.is_empty() {
         print_section_header(
             "Instructions",
-            Some((instruction_assets.len(), "to remove")),
+            Some((instruction_assets.len() + orphan_blocks.len(), "to remove")),
             printed,
             plain,
         );
@@ -519,6 +543,14 @@ fn print_removal_tree(
             print_source_header(&repo, None, Some(true), plain);
             for (i, name) in items.iter().enumerate() {
                 let is_last = i == items.len() - 1;
+                print_status_leaf(is_last, status, name, "", plain);
+            }
+        }
+        if !orphan_blocks.is_empty() {
+            print_source_header("untracked blocks", None, Some(true), plain);
+            for (i, id) in orphan_blocks.iter().enumerate() {
+                let is_last = i == orphan_blocks.len() - 1;
+                let name = crate::instructions::block_name(id);
                 print_status_leaf(is_last, status, name, "", plain);
             }
         }
@@ -554,12 +586,52 @@ mod tests {
             &[],
             &[],
             &[],
+            &[],
             Scope::Project,
             &root,
         )
         .unwrap();
 
         assert_eq!(fs::read_to_string(&target.path).unwrap(), config);
+    }
+
+    #[test]
+    fn apply_removals_strips_blocks_no_lock_entry_owns() {
+        let root = temp_dir("kasetto-clean-orphan-blocks");
+        fs::create_dir_all(&root).unwrap();
+        let claude = root.join("CLAUDE.md");
+        let block = |id: &str, body: &str| {
+            format!(
+                "<!-- kasetto:instruction:{id} START -->\n{body}\n<!-- kasetto:instruction:{id} END -->\n"
+            )
+        };
+        let tracked = crate::instructions::block_id("/new/pack", "style");
+        let orphan = crate::instructions::block_id("/old/pack", "style");
+        fs::write(
+            &claude,
+            format!(
+                "# Mine\n\n{}\n{}",
+                block(&orphan, "old"),
+                block(&tracked, "new")
+            ),
+        )
+        .unwrap();
+
+        apply_removals(
+            &State::default(),
+            &[],
+            &[],
+            &[],
+            &[],
+            &[("/new/pack".into(), "style".into(), "agg:CLAUDE.md".into())],
+            std::slice::from_ref(&claude),
+            Scope::Project,
+            &root,
+        )
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(&claude).unwrap(), "# Mine\n");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -580,6 +652,7 @@ mod tests {
             &[],
             &[],
             &recorded,
+            &[],
             &[],
             &[],
             Scope::Project,
@@ -637,6 +710,7 @@ mod tests {
             &[],
             &assets,
             &[],
+            &[],
             Scope::Project,
             &root,
         )
@@ -676,6 +750,7 @@ mod tests {
             &[],
             &[],
             &assets,
+            &[],
             &[],
             Scope::Project,
             &root,
@@ -726,6 +801,7 @@ mod tests {
             &[],
             &assets,
             &[],
+            &[],
             Scope::Project,
             &root,
         )
@@ -753,6 +829,6 @@ mod tests {
                 ..AssetEntry::default()
             },
         );
-        print_removal_tree(&assets, &State::default(), true, true, false);
+        print_removal_tree(&assets, &[], &State::default(), true, true, false);
     }
 }
