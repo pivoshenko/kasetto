@@ -218,6 +218,9 @@ pub(super) struct Unit {
     /// Global only because the config sets no `scope:`, so a sync that would
     /// prune the global install is refused (`refuse_default_scope_prune`).
     defaults_to_global: bool,
+    /// Synced as one of several configs, where `--project` and `--global`
+    /// are refused, so the default-scope refusal does not suggest them.
+    in_batch: bool,
     destinations: Vec<PathBuf>,
 }
 
@@ -247,6 +250,7 @@ pub(super) fn load_unit(config_path: &str, scope_override: Option<Scope>) -> Res
         label,
         scope,
         defaults_to_global,
+        in_batch: false,
         destinations,
     })
 }
@@ -298,7 +302,7 @@ pub(super) fn sync_unit(unit: &Unit, opts: &SyncOptions<'_>, started: Instant) -
 
     if !opts.dry_run {
         if unit.defaults_to_global {
-            refuse_default_scope_prune(&mut ctx, &unit.label)?;
+            refuse_default_scope_prune(&mut ctx, &unit.label, !unit.in_batch)?;
         }
         for d in destinations {
             fs::create_dir_all(d)?;
@@ -463,8 +467,13 @@ fn sync_assets(
 /// anything. Every config without `scope:` shares the global lock, so a
 /// project's `kasetto.yaml` missing `scope: project` would otherwise uninstall
 /// what the global config put there. A dry run of the same sync decides it,
-/// before anything is written.
-fn refuse_default_scope_prune(ctx: &mut SyncContext<'_>, cfg_label: &str) -> Result<()> {
+/// before anything is written. `scope_flags` adds `--project`/`--global` to
+/// the suggested fixes.
+fn refuse_default_scope_prune(
+    ctx: &mut SyncContext<'_>,
+    cfg_label: &str,
+    scope_flags: bool,
+) -> Result<()> {
     let (dry_run, animate) = (ctx.dry_run, ctx.animate);
     (ctx.dry_run, ctx.animate) = (true, false);
     let mut actions = Vec::new();
@@ -493,11 +502,15 @@ fn refuse_default_scope_prune(ctx: &mut SyncContext<'_>, cfg_label: &str) -> Res
     Err(crate::error::err(format!(
         "{cfg_label} sets no `scope:`, so it syncs the global install, and this sync would \
          remove {} {} there that it does not declare: {}. Add `scope: project` to the config \
-         to install into this project, or `scope: global` if it owns the global install, \
-         or pass `--project` or `--global`",
+         to install into this project, or `scope: global` if it owns the global install{}",
         removed.len(),
         pluralize(removed.len(), "item", "items"),
-        removed.join(", ")
+        removed.join(", "),
+        if scope_flags {
+            ", or pass `--project` or `--global`"
+        } else {
+            ""
+        }
     )))
 }
 
@@ -1074,7 +1087,7 @@ mod tests {
         write_config("[kept, dropped]");
         run_for_test(&config, false, false).unwrap();
 
-        let refuse = || {
+        let refuse = |scope_flags: bool| {
             let (cfg, cfg_dir, label) = load_config_any(&config.to_string_lossy()).unwrap();
             let destinations = resolve_destinations(&cfg_dir, &cfg, Scope::Project).unwrap();
             let mut ctx = SyncContext {
@@ -1092,15 +1105,22 @@ mod tests {
                 locked: false,
                 secrets: crate::secrets::SecretContext::empty(),
             };
-            let refused = refuse_default_scope_prune(&mut ctx, &label);
+            let refused = refuse_default_scope_prune(&mut ctx, &label, scope_flags);
             assert!(!ctx.dry_run, "the preflight restores the real run");
             refused.map_err(|e| e.to_string())
         };
-        assert_eq!(refuse(), Ok(()));
+        assert_eq!(refuse(true), Ok(()));
         write_config("[kept]");
-        let error = refuse().unwrap_err();
+        let error = refuse(true).unwrap_err();
         assert!(error.contains("remove 1 item there"), "{error}");
         assert!(error.contains(": dropped."), "{error}");
+        assert!(
+            error.ends_with("or pass `--project` or `--global`"),
+            "{error}"
+        );
+        // A batch refuses those flags, so it is not told to pass them
+        let error = refuse(false).unwrap_err();
+        assert!(error.ends_with("if it owns the global install"), "{error}");
         assert!(project.join(".claude/skills/dropped/SKILL.md").is_file());
         fs::remove_dir_all(root).unwrap();
     }

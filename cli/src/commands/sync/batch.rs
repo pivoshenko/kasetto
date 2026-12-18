@@ -79,10 +79,13 @@ fn sync_units(units: &[Unit], opts: &SyncOptions<'_>) -> Result<Tally> {
             }
             Err(e) => {
                 let msg = e.to_string();
-                crate::ui::eprint_error(
-                    &format!("{}: {msg}", unit.label),
-                    opts.plain || !crate::ui::color_stderr_enabled(),
-                );
+                // The default-scope refusal already opens with the config
+                let line = if msg.starts_with(&unit.label) {
+                    msg.clone()
+                } else {
+                    format!("{}: {msg}", unit.label)
+                };
+                crate::ui::eprint_error(&line, opts.plain || !crate::ui::color_stderr_enabled());
                 if opts.as_json {
                     json.push(serde_json::json!({ "config": unit.label, "error": msg }));
                 }
@@ -107,7 +110,8 @@ fn load_units(configs: &[String]) -> Result<Vec<Unit>> {
     let mut units: Vec<Unit> = Vec::with_capacity(configs.len());
     let mut owners: HashMap<PathBuf, usize> = HashMap::new();
     for path in configs {
-        let unit = load_unit(path, None)?;
+        let mut unit = load_unit(path, None)?;
+        unit.in_batch = true;
         let lock = unit.lock_path()?;
         if let Some(&first) = owners.get(&lock) {
             return Err(shared_lock_error(&units[first], &unit, &lock));
@@ -243,6 +247,27 @@ mod tests {
 
         assert!(msg.contains("must define either destination"), "{msg}");
         assert!(msg.contains("bad"), "the failing config is named: {msg}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn each_unit_is_guarded_by_its_own_scope_not_the_first_configs() {
+        let root = temp_dir("kasetto-batch-guard");
+        let scoped = write_config(&root.join("a"), "project");
+        let scopeless = root.join("b/kasetto.yaml");
+        fs::create_dir_all(root.join("b")).unwrap();
+        fs::write(&scopeless, "agent:\n  - claude-code\nskills: []\n").unwrap();
+        let scopeless = scopeless.to_string_lossy().into_owned();
+
+        for configs in [[&scoped, &scopeless], [&scopeless, &scoped]] {
+            let units = load_units(&[configs[0].clone(), configs[1].clone()]).unwrap();
+            let guarded: Vec<_> = units.iter().map(|u| u.defaults_to_global).collect();
+            assert_eq!(
+                guarded,
+                [configs[0] == &scopeless, configs[1] == &scopeless]
+            );
+            assert!(units.iter().all(|u| u.in_batch));
+        }
         let _ = fs::remove_dir_all(&root);
     }
 
