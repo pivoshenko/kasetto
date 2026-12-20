@@ -30,6 +30,6 @@ Preconditions:
 ## Gotchas
 
 - With a config that fails to parse, `clean` exits `1` with `error: failed to parse config` and touches nothing (since #88). `Nothing to clean` with exit `0` there is a regression. An explicit `--project` or `--global` skips reading the config, so `clean --project` still removes everything and exits `0`
-- Real clean also deletes the runtime state under `home/.cache/kasetto/`, so `doctor` loses its last sync report
+- Real clean deletes the runtime state file `home/.cache/kasetto/runtime/<hash>.json` and the audit cache, not the whole cache directory, so `doctor` loses its last sync report
 - `clean` leaves emptied containers behind (`CLAUDE.md`, `.mcp.json`, `.claude/settings.json` as `{}`). Assert on their content, not on whether they exist
 - After this journey `doctor` lists the user's `mine` skill as `! 1 untracked entry in managed paths`, an advisory row, and still says `healthy` with exit `0`. That is the documented contract: untracked entries never change the exit code

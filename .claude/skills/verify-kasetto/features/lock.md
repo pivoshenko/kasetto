@@ -40,7 +40,7 @@ Preconditions:
 
 ## Gotchas
 
-- Under `--locked` a local-path source is read and hashed on every run, even when installed, so any edit after `kst lock` fails the source. A missing local folder fails as `locked_error` (`changed since the lock`), not `source_error`: only `sync --locked --json` tells the two apart, the human report shows `broken` for both. Since #88; older checkouts refuse every uninstalled local source with `lock requires a fetch`
+- Under `--locked` a local-path source is read and hashed on every run, even when installed, so any edit after `kst lock` fails the source. An edit to an asset inside an existing local folder fails as `locked_error` (`changed since the lock`). A missing local folder fails as `source_error` (`local source not found: <path>`), not `locked_error`: only `sync --locked --json` shows the `status`, and the human report shows `broken` for both. Restore the folder afterwards, because `doctor` reports the failed sync (see `inspect.md`). Since #88; older checkouts refuse every uninstalled local source with `lock requires a fetch`
 - `kst lock` rebuilds every kind from the sources. Before 2026-12-04 it re-hashed skills only: `lock --check` exited `0` after a command edit and `sync --locked` kept refusing after `kst lock`. Either symptom again is a regression
 - A local plugin Kasetto installed in Codex (global scope) is still refused by `sync --locked` after `kst lock` until a plain `sync` reinstalls it, because `lock` cannot run `codex plugin add`. Not drivable here (no `codex` on the sandbox `PATH`)
 - `kst lock -P <name>` only matches names already in the lock
