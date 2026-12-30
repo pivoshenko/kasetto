@@ -13,9 +13,7 @@ const REMOVE_REPO = "github.com/mattpocock/skills";
 const REMOVE_ITEM = "grill-me";
 
 type Status =
-  | { s: "updated"; v: [string, string] }
-  | { s: "added"; v: [string] }
-  | { s: "removed" };
+  { s: "updated"; v: [string, string] } | { s: "added"; v: [string] } | { s: "removed" };
 
 const STATUS: Record<string, Status> = {
   "git-commit": { s: "updated", v: ["2.1.0", "2.2.0"] },
